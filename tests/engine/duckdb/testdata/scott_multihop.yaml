@@ -20,11 +20,15 @@ datasets:
     metrics:
       - {name: emp_count, datatype: Integer, expression: {sql: COUNT(*)}}
       - {name: sum_sal, datatype: Decimal, expression: {sql: SUM(sal)}}
-  - name: emp_grade
-    source: scott.emp_grade
+  - name: salgrade
+    source: scott.salgrade
+    primary_key: [grade]
     fields:
-      - {name: empno, datatype: Integer, expression: {sql: empno}}
+      - {name: losal, datatype: Integer, expression: {sql: losal}}
+      - {name: hisal, datatype: Integer, expression: {sql: hisal}}
       - {name: grade, datatype: Integer, dimension: {}, expression: {sql: grade}}
+    metrics:
+      - {name: grade_count, datatype: Integer, expression: {sql: COUNT(*)}}
   - name: bonus
     source: scott.bonus
     primary_key: [ename, job, sal, comm]
@@ -46,13 +50,16 @@ datasets:
       - {name: pet_count, datatype: Integer, expression: {sql: COUNT(*)}}
 relationships:
   - {name: emp_to_dept, from: emp, from_columns: [deptno], to: dept, to_columns: [deptno]}
-  - {name: grade_to_emp, from: emp_grade, from_columns: [empno], to: emp, to_columns: [empno]}
   - {name: bonus_to_emp, from: bonus, from_columns: [ename], to: emp, to_columns: [ename]}
   - {name: pet_to_emp, from: pet, from_columns: [empno], to: emp, to_columns: [empno]}
 metrics:
+  - {name: grades, datatype: Integer, expression: {sql: AGG(salgrade.grade_count)}}
   - {name: departments, datatype: Integer, expression: {sql: AGG(dept.dept_count)}}
   - {name: employees, datatype: Integer, expression: {sql: AGG(emp.emp_count)}}
   - {name: salary, datatype: Decimal, expression: {sql: AGG(emp.sum_sal)}}
   - {name: bonuses, datatype: Integer, expression: {sql: AGG(bonus.bonus_count)}}
   - {name: bonus_amount, datatype: Decimal, expression: {sql: AGG(bonus.sum_bonus)}}
   - {name: pets, datatype: Integer, expression: {sql: AGG(pet.pet_count)}}
+nonportable_extensions:
+  - vendor_name: METIS
+    data: {kind: range_relationship, name: emp_salary_grade, from: emp, value: sal, to: salgrade, lower: losal, upper: hisal}

@@ -373,6 +373,16 @@ func joinSQLPlanExpr(join semanticplan.Join) (sqlplan.Expr, error) {
 	if relationship == nil {
 		return nil, &serrors.Error{Code: serrors.ErrInternalInvariant, Message: "join relationship is required"}
 	}
+	if relationship.Between {
+		if len(relationship.FromColumns) != 1 || len(relationship.ToColumns) != 2 || join.Temporal != nil {
+			return nil, serrors.Internal("invalid range relationship shape", nil)
+		}
+		return sqlplan.BetweenColumnsExpr{
+			Value: sqlplan.ColumnRef{Table: relationship.From, Name: relationship.FromColumns[0]},
+			Lower: sqlplan.ColumnRef{Table: relationship.To, Name: relationship.ToColumns[0]},
+			Upper: sqlplan.ColumnRef{Table: relationship.To, Name: relationship.ToColumns[1]},
+		}, nil
+	}
 	if len(relationship.FromColumns) == 0 || len(relationship.FromColumns) != len(relationship.ToColumns) {
 		return nil, &serrors.Error{Code: serrors.ErrInvalidRelationship, Message: "relationship join columns are invalid", Details: map[string]any{"relationship": relationship.Name}}
 	}

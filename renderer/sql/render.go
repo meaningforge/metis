@@ -387,6 +387,16 @@ func RenderExpression(behavior Behavior, expr sqlplan.Expr) (string, error) {
 			return behavior.QuoteIdentifier(e.Name), nil
 		}
 		return behavior.QuoteIdentifier(e.Table) + "." + behavior.QuoteIdentifier(e.Name), nil
+	case sqlplan.BetweenColumnsExpr:
+		var cols []string
+		for _, col := range []sqlplan.ColumnRef{e.Value, e.Lower, e.Upper} {
+			part, err := RenderExpression(behavior, col)
+			if err != nil {
+				return "", err
+			}
+			cols = append(cols, part)
+		}
+		return cols[0] + " BETWEEN " + cols[1] + " AND " + cols[2], nil
 	case sqlplan.BinaryExpr:
 		left, err := RenderExpression(behavior, e.Left)
 		if err != nil {

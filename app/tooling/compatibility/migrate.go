@@ -80,6 +80,10 @@ func MigrateSimple(raw []byte) ([]byte, error) {
 	} else {
 		delete(obj, "version")
 	}
+	rangeExtensions, err := takeRangeExtensions(obj, forward)
+	if err != nil {
+		return nil, err
+	}
 	var scopes []*metricScopes
 	if forward {
 		scopes, err = takeScopeExtension(obj)
@@ -102,6 +106,13 @@ func MigrateSimple(raw []byte) ([]byte, error) {
 		return nil, err
 	}
 	var extensions []any
+	if forward {
+		if len(rangeExtensions) > 0 {
+			obj["nonportable_extensions"] = rangeExtensions
+		}
+	} else {
+		extensions = rangeExtensions
+	}
 	for _, scope := range scopes {
 		if forward {
 			if err := scope.restore(obj); err != nil {

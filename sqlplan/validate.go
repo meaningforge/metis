@@ -340,6 +340,8 @@ func validateExpr(expr Expr, aliases map[string]bool, rendererDialect string) er
 		if value.Table != "" && !aliases[value.Table] {
 			return fmt.Errorf("column %q references unavailable relation alias %q", value.Name, value.Table)
 		}
+	case BetweenColumnsExpr:
+		return validateMany([]Expr{value.Value, value.Lower, value.Upper})
 	case BinaryExpr:
 		if strings.TrimSpace(value.Operator) == "" {
 			return fmt.Errorf("binary operator is required")

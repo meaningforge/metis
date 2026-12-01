@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func fixture(t *testing.T, p string) []byte {
@@ -178,5 +180,45 @@ func TestScopedOneToManyRoundTrip(t *testing.T) {
 	}
 	if !reflect.DeepEqual(want, got) {
 		t.Fatalf("cross-table round trip changed model: %s", output)
+	}
+}
+
+func TestRangeRelationshipMigration(t *testing.T) {
+	raw := fixture(t, "../../../tests/engine/duckdb/testdata/scott_multihop.yaml")
+	native, err := MigrateSimple(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := MigrateSimple(native)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want, got map[string]any
+	if err := yaml.Unmarshal(raw, &want); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("range model changed on round trip: %s", out)
+	}
+
+	for _, tc := range []struct{ old, replacement string }{
+		{"upper: hisal", "typo: hisal"},
+		{"upper: hisal", "upper: missing"},
+		{"value: sal", "value: ename"},
+		{"name: emp_salary_grade", "name: emp_to_dept"},
+		{"from: emp, value", "from: salgrade, value"},
+		{"to: salgrade, lower", "to: missing, lower"},
+		{"lower: losal, ", ""},
+		{"expression: {sql: hisal}", "expression: {sql: another_bound}"},
+	} {
+		t.Run(tc.replacement, func(t *testing.T) {
+			input := bytes.Replace(raw, []byte(tc.old), []byte(tc.replacement), 1)
+			if _, err := MigrateSimple(input); err == nil {
+				t.Fatalf("accepted invalid model with %q changed to %q", tc.old, tc.replacement)
+			}
+		})
 	}
 }

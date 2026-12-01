@@ -1120,14 +1120,8 @@ func (s *AgentSemanticService) GetRelationships(ctx context.Context, req AgentGe
 		}
 		datasets[dataset] = struct{}{}
 	}
-	relationships, err := focusedAgentRelationships(modelIndex, datasets, normalizeAgentSearchTerms(req.Search), func(name string, relationship *ossie.Relationship) bool {
-		if relationship == nil || !s.discovery.canAccessAsset(ctx, projectID, ProjectActionDiscover, AssetRelationship, relationshipAssetRef(modelName, name), relationship.CustomExtensions) {
-			return false
-		}
-		from, to := modelIndex.Datasets[relationship.From], modelIndex.Datasets[relationship.To]
-		return from != nil && to != nil &&
-			s.discovery.canAccessAsset(ctx, projectID, ProjectActionDiscover, AssetDataset, datasetAssetRef(modelName, relationship.From), from.CustomExtensions) &&
-			s.discovery.canAccessAsset(ctx, projectID, ProjectActionDiscover, AssetDataset, datasetAssetRef(modelName, relationship.To), to.CustomExtensions)
+	relationships, err := focusedAgentRelationships(modelIndex, datasets, normalizeAgentSearchTerms(req.Search), func(_ string, relationship *ossie.Relationship) bool {
+		return s.discovery.visibleRelationship(ctx, projectID, modelIndex, relationship)
 	})
 	if err != nil {
 		return nil, err
@@ -1706,6 +1700,9 @@ func focusedAgentRelationships(model *manifest.ModelIndex, datasets map[string]s
 			return nil, err
 		}
 		summary.Governance = governance
+		if relationship.Between {
+			summary.SemanticEvidence = []AgentRelationshipSemanticEvidence{{Effect: "inclusive_range"}}
+		}
 		temporal, ok, err := ossie.TemporalRelationship(relationship)
 		if err != nil {
 			return nil, err

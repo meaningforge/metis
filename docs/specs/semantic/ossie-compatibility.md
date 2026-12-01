@@ -107,11 +107,28 @@ runtime consumes after migration.
 
 With `OSSIE_GIT_DIR` pointing to an Apache Ossie Git object database containing
 the pinned 0.3 revision, run
-`CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run 'TestOssieMultihopReference|TestScopedAggregateAcrossTwoFanouts' -count=1`.
+`CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run 'TestOssieMultihopReference|TestSalaryRangeScopedAggregates|TestScopedAggregateAcrossTwoFanouts' -count=1`.
 The upstream comparison executes the Métis query and the pinned reference SQL
-on the same SCOTT data, checking every row and its multiplicity. B07 exposes
-the salary-range match as an employee-to-grade view. B08b restricts the result
+on the same SCOTT data, checking every row and its multiplicity. B07 joins the SCOTT base tables directly with
+`emp.sal BETWEEN salgrade.losal AND salgrade.hisal`. B08b restricts the result
 to bonus recipients and aligns the separate pet count by employee.
+
+Ossie B07 supplies its range in the query's `ON` clause. To reuse that
+condition in Métis semantic queries, declare a model-level vendor extension
+alongside the ordinary employee-to-department relationship.
+
+```yaml
+nonportable_extensions:
+  - vendor_name: METIS
+    data: {kind: range_relationship, name: emp_salary_grade, from: emp, value: sal, to: salgrade, lower: losal, upper: hisal}
+```
+
+The three operands must be numeric fields bound to source columns of the
+same name. Both bounds are inclusive. A NULL operand or a reversed interval
+produces no match. Intervals may overlap. A scoped employee metric contributes
+once per employee in each matching group, and once per employee in a total
+filtered to multiple grades. Department and grade metrics use their own primary
+keys. The 0.2 and 0.3 migration preserves this Métis extension.
 See the upstream [three-way join](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b07_three_way_join_fan_out.ost) and [chasm trap](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b08_many_to_many_chasm_trap.ost) cases.
 
 ## Reproducing the dbt revenue case

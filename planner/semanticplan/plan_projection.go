@@ -271,6 +271,9 @@ func projectRelationship(p *projector, name string, relationship *ossie.Relation
 	p.node(name, func() {
 		p.text("name", relationship.Name)
 		p.text("from", relationship.From)
+		if relationship.Between {
+			p.text("predicate", "between")
+		}
 		p.textSequence("from_columns", relationship.FromColumns)
 		p.text("to", relationship.To)
 		p.textSequence("to_columns", relationship.ToColumns)
