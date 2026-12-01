@@ -396,6 +396,11 @@ func RenderExpression(behavior Behavior, expr sqlplan.Expr) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if e.Operator == sqlplan.NullSafeEqual {
+			if dialect, ok := behavior.(interface{ RenderNullSafeEqual(string, string) string }); ok {
+				return dialect.RenderNullSafeEqual(left, right), nil
+			}
+		}
 		return left + " " + e.Operator + " " + right, nil
 	case sqlplan.NullOnZeroDivideExpr:
 		numerator, err := RenderExpression(behavior, e.Numerator)

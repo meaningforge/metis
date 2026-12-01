@@ -599,6 +599,10 @@ func configureSQLPlanNodeInputs(block *sqlplan.QueryBlock, inputs []string, grou
 }
 
 func configureSQLPlanRelations(block *sqlplan.QueryBlock, inputs []string, groups []semanticplan.GroupBy, joinedKind sqlplan.JoinKind) error {
+	return configureSQLPlanRelationsWithEquality(block, inputs, groups, joinedKind, "=")
+}
+
+func configureSQLPlanRelationsWithEquality(block *sqlplan.QueryBlock, inputs []string, groups []semanticplan.GroupBy, joinedKind sqlplan.JoinKind, equality string) error {
 	inputs = uniqueStrings(inputs)
 	if len(inputs) == 0 {
 		return metricLoweringError("query block has no evaluation inputs", "")
@@ -613,7 +617,7 @@ func configureSQLPlanRelations(block *sqlplan.QueryBlock, inputs []string, group
 			join.Kind = joinedKind
 			terms := make([]sqlplan.Expr, 0, len(groups))
 			for _, group := range groups {
-				terms = append(terms, sqlplan.BinaryExpr{Left: coalescedSQLPlanColumn(joined, group.Name), Operator: "=", Right: sqlplan.ColumnRef{Table: input, Name: group.Name}})
+				terms = append(terms, sqlplan.BinaryExpr{Left: coalescedSQLPlanColumn(joined, group.Name), Operator: equality, Right: sqlplan.ColumnRef{Table: input, Name: group.Name}})
 			}
 			if len(terms) == 1 {
 				join.On = terms[0]

@@ -78,6 +78,8 @@ type SemanticPlanNodePredicate struct {
 
 // SemanticSourceState is composed only into source-aware node types.
 type SemanticSourceState struct {
+	// ScopedAggregation records the portable aggregate of an Ossie dataset measure.
+	ScopedAggregation              string
 	SourceRoots                    []string
 	RequiredDatasets               []string
 	Root                           DatasetRef

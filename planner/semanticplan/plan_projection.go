@@ -454,6 +454,9 @@ func projectSemanticPlanNode(p *projector, node SemanticPlanNode) {
 		p.textSet("metrics", metric.Metrics)
 		p.textSet("dimensions", base.Dimensions)
 		p.sequence("output_grain", len(base.OutputGrain), func(i int) { projectGroupBy(p, base.OutputGrain[i]) })
+		if source.ScopedAggregation != "" {
+			p.text("scoped_aggregation", source.ScopedAggregation)
+		}
 		p.textSet("source_roots", source.SourceRoots)
 		p.textSet("required_datasets", source.RequiredDatasets)
 		projectDatasetRef(p, "root", source.Root)

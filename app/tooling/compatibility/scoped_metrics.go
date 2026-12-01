@@ -27,19 +27,24 @@ func portableSQL(metric map[string]any) string {
 	return sql
 }
 
-func flattenDatasetMetrics(model map[string]any) (*metricScopes, error) {
-	var ds map[string]any
-	for _, candidate := range rows(model, "datasets") {
-		if _, ok := candidate["metrics"]; ok {
-			if ds != nil {
-				return nil, fmt.Errorf("scoped metrics on multiple home datasets require explicit review")
-			}
-			ds = candidate
+func flattenDatasetMetrics(model map[string]any) ([]*metricScopes, error) {
+	var scopes []*metricScopes
+	for _, ds := range rows(model, "datasets") {
+		if _, ok := ds["metrics"]; !ok {
+			continue
+		}
+		scope, err := flattenHomeMetrics(model, ds)
+		if err != nil {
+			return nil, err
+		}
+		if scope != nil {
+			scopes = append(scopes, scope)
 		}
 	}
-	if ds == nil {
-		return nil, nil
-	}
+	return scopes, nil
+}
+
+func flattenHomeMetrics(model, ds map[string]any) (*metricScopes, error) {
 	dataset := ds["name"].(string)
 	meta := &metricScopes{Kind: ossie.MetricScopeKind, Dataset: dataset, Refs: map[string]string{}}
 	taken := map[string]bool{}
@@ -62,7 +67,22 @@ func flattenDatasetMetrics(model map[string]any) (*metricScopes, error) {
 			return nil, fmt.Errorf("scoped metric name collision: %s.%s", dataset, name)
 		}
 		taken[name] = true
-		match := localAggregate.FindStringSubmatch(portableSQL(m))
+		sql := portableSQL(m)
+		if sql == "COUNT(*)" {
+			// A primary key is non-null. Counting any of its columns binds COUNT(*)
+			// to this dataset in 0.2, even in a model with multiple datasets.
+			key, _ := ds["primary_key"].([]any)
+			if len(key) == 0 {
+				return nil, fmt.Errorf("COUNT(*) on %s requires a home primary key", dataset)
+			}
+			column := key[0].(string)
+			if meta.CountRows == nil {
+				meta.CountRows = map[string]string{}
+			}
+			meta.CountRows[name] = column
+			sql = "COUNT(" + column + ")"
+		}
+		match := localAggregate.FindStringSubmatch(sql)
 		if match == nil {
 			return nil, fmt.Errorf("unsupported scoped aggregate %s.%s", dataset, name)
 		}
@@ -77,11 +97,11 @@ func flattenDatasetMetrics(model map[string]any) (*metricScopes, error) {
 	}
 	for _, m := range root {
 		ref := metricRef.FindStringSubmatch(portableSQL(m))
-		if ref == nil {
+		if ref == nil || ref[1] != dataset {
 			continue
 		}
 		local := locals[ref[2]]
-		if ref[1] != dataset || local == nil {
+		if local == nil {
 			return nil, fmt.Errorf("unresolved dataset metric %s.%s", ref[1], ref[2])
 		}
 		if local["datatype"] != m["datatype"] {
@@ -98,23 +118,30 @@ func flattenDatasetMetrics(model map[string]any) (*metricScopes, error) {
 	return meta, nil
 }
 
-func takeScopeExtension(model map[string]any) (*metricScopes, error) {
-	ext := rows(model, "custom_extensions")
-	if len(ext) != 1 || ext[0]["vendor_name"] != string(ossie.MetisExtensionVendor) {
-		return nil, nil
+func takeScopeExtension(model map[string]any) ([]*metricScopes, error) {
+	var scopes []*metricScopes
+	seen := map[string]bool{}
+	for _, ext := range rows(model, "custom_extensions") {
+		if ext["vendor_name"] != string(ossie.MetisExtensionVendor) {
+			return nil, nil
+		}
+		data := ext["data"].(string)
+		var meta metricScopes
+		dec := json.NewDecoder(strings.NewReader(data))
+		dec.DisallowUnknownFields()
+		if !json.Valid([]byte(data)) || dec.Decode(&meta) != nil || meta.Kind != ossie.MetricScopeKind {
+			return nil, nil
+		}
+		if !identifier.MatchString(meta.Dataset) || len(meta.Locals) == 0 || seen[meta.Dataset] {
+			return nil, fmt.Errorf("invalid or repeated metric scope for %q", meta.Dataset)
+		}
+		seen[meta.Dataset] = true
+		scopes = append(scopes, &meta)
 	}
-	data := ext[0]["data"].(string)
-	var meta metricScopes
-	dec := json.NewDecoder(strings.NewReader(data))
-	dec.DisallowUnknownFields()
-	if !json.Valid([]byte(data)) || dec.Decode(&meta) != nil || meta.Kind != ossie.MetricScopeKind {
-		return nil, nil
+	if len(scopes) > 0 {
+		delete(model, "custom_extensions")
 	}
-	if !identifier.MatchString(meta.Dataset) || len(meta.Locals) == 0 {
-		return nil, fmt.Errorf("invalid metric scope extension")
-	}
-	delete(model, "custom_extensions")
-	return &meta, nil
+	return scopes, nil
 }
 
 func (s metricScopes) restore(model map[string]any) error {
@@ -149,6 +176,11 @@ func (s metricScopes) restore(model map[string]any) error {
 	for _, m := range rows(model, "metrics") {
 		byName[m["name"].(string)] = m
 	}
+	for name := range s.CountRows {
+		if !slices.Contains(s.Locals, name) {
+			return fmt.Errorf("unknown row-count measure %s", name)
+		}
+	}
 	scopedNames := map[string]bool{}
 	locals := map[string]map[string]any{}
 	used := map[string]bool{}
@@ -172,7 +204,15 @@ func (s metricScopes) restore(model map[string]any) error {
 		locals[name] = m
 		restored := maps.Clone(m)
 		restored["name"] = name
-		restored["expression"] = map[string]any{"sql": agg[1] + "(" + agg[3] + ")"}
+		localSQL := agg[1] + "(" + agg[3] + ")"
+		if column, ok := s.CountRows[name]; ok {
+			key, _ := ds["primary_key"].([]any)
+			if agg[1] != "COUNT" || agg[3] != column || !slices.Contains(key, any(column)) {
+				return fmt.Errorf("row-count metric %s diverged from its home primary key", runtimeName)
+			}
+			localSQL = "COUNT(*)"
+		}
+		restored["expression"] = map[string]any{"sql": localSQL}
 		localMetrics = append(localMetrics, restored)
 	}
 	for _, alias := range slices.Sorted(maps.Keys(s.Refs)) {

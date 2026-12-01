@@ -80,7 +80,7 @@ func MigrateSimple(raw []byte) ([]byte, error) {
 	} else {
 		delete(obj, "version")
 	}
-	var scopes *metricScopes
+	var scopes []*metricScopes
 	if forward {
 		scopes, err = takeScopeExtension(obj)
 	} else {
@@ -93,7 +93,7 @@ func MigrateSimple(raw []byte) ([]byte, error) {
 		for _, rel := range rows(obj, "relationships") {
 			if rel["cardinality"] == "OneToMany" {
 				reverseRelationship(rel)
-				scopes.ReversedRelationships = append(scopes.ReversedRelationships, rel["name"].(string))
+				scopes[0].ReversedRelationships = append(scopes[0].ReversedRelationships, rel["name"].(string))
 				delete(rel, "cardinality")
 			}
 		}
@@ -101,18 +101,22 @@ func MigrateSimple(raw []byte) ([]byte, error) {
 	if err := translateModel(obj, forward); err != nil {
 		return nil, err
 	}
-	if scopes != nil {
+	var extensions []any
+	for _, scope := range scopes {
 		if forward {
-			if err := scopes.restore(obj); err != nil {
+			if err := scope.restore(obj); err != nil {
 				return nil, err
 			}
 		} else {
-			data, err := json.Marshal(scopes)
+			data, err := json.Marshal(scope)
 			if err != nil {
 				return nil, err
 			}
-			obj["custom_extensions"] = []any{map[string]any{"vendor_name": "METIS", "data": string(data)}}
+			extensions = append(extensions, map[string]any{"vendor_name": "METIS", "data": string(data)})
 		}
+	}
+	if len(extensions) > 0 {
+		obj["custom_extensions"] = extensions
 	}
 	if forward {
 		obj["version"] = "0.3.0.dev0"

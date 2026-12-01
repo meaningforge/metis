@@ -16,6 +16,7 @@ type MetricScopes struct {
 	Dataset               string            `json:"dataset"`
 	Locals                []string          `json:"locals"`
 	Refs                  map[string]string `json:"refs,omitempty"`
+	CountRows             map[string]string `json:"count_rows,omitempty"`
 	ReversedRelationships []string          `json:"reversed_relationships,omitempty"`
 }
 

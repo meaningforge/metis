@@ -1,6 +1,7 @@
 package builder
 
 import (
+	"github.com/meaningforge/metis/ossie"
 	"github.com/meaningforge/metis/planner/evaluation"
 	"github.com/meaningforge/metis/planner/semanticplan"
 	"github.com/meaningforge/metis/resolver"
@@ -146,6 +147,7 @@ func lowerMetricEvaluationPlan(q *resolver.SemanticQuerySpec, evaluationPlan *ev
 			if err != nil {
 				return ConstructionInput{}, err
 			}
+			source.ScopedAggregation, _, _ = ossie.ScopedAggregate(q.Model.Model, root, node.ID, node.Expression.Source)
 			source.SourceRoots = []string{root}
 			dataset := q.Model.Datasets[root]
 			source.Root = semanticplan.DatasetRef{Name: dataset.Name, Source: dataset.Source}

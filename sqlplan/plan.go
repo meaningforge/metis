@@ -125,6 +125,9 @@ type ColumnRef struct {
 
 func (ColumnRef) sqlPlanExpr() {}
 
+// NullSafeEqual treats two NULL grouping keys as belonging to the same group.
+const NullSafeEqual = "IS NOT DISTINCT FROM"
+
 type BinaryExpr struct {
 	Left     Expr
 	Operator string

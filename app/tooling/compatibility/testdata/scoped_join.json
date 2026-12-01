@@ -23,6 +23,9 @@
         {"name":"shop","datatype":"String","expression":{"sql":"shop"}},
         {"name":"order_id","datatype":"Integer","expression":{"sql":"order_id"}},
         {"name":"category","datatype":"String","dimension":{},"expression":{"sql":"category"}}
+      ],
+      "metrics":[
+        {"name":"priced","datatype":"Integer","expression":{"sql":"COUNT(order_id)"}}
       ]
     }
   ],
@@ -31,6 +34,7 @@
   ],
   "metrics":[
     {"name":"total","datatype":"Integer","expression":{"sql":"AGG(orders.revenue)"}},
-    {"name":"priced_count","datatype":"Integer","expression":{"sql":"AGG(orders.priced)"}}
+    {"name":"priced_count","datatype":"Integer","expression":{"sql":"AGG(orders.priced)"}},
+    {"name":"item_count","datatype":"Integer","expression":{"sql":"AGG(items.priced)"}}
   ]
 }

@@ -220,3 +220,7 @@ func quoteClickHouseSource(source string) (string, error) {
 func quoteClickHouseIdentifier(identifier string) string {
 	return "`" + strings.ReplaceAll(identifier, "`", "``") + "`"
 }
+
+func (Renderer) RenderNullSafeEqual(left, right string) string {
+	return "isNotDistinctFrom(" + left + ", " + right + ")"
+}
