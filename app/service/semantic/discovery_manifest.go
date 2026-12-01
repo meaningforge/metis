@@ -168,12 +168,7 @@ func (s *DiscoveryService) search(ctx context.Context, project, query string) (*
 			matches = appendMatch(matches, candidate.kind, project, candidate.model, candidate.name, candidate.qualified, handle.Field.Description, candidate.dataset, q, governance)
 		case AssetRelationship:
 			relationship := idx.Relationships[candidate.name]
-			if relationship == nil || !s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetRelationship, relationshipAssetRef(candidate.model, candidate.name), relationship.CustomExtensions) {
-				continue
-			}
-			from, to := idx.Datasets[relationship.From], idx.Datasets[relationship.To]
-			if from == nil || to == nil || !s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetDataset, datasetAssetRef(candidate.model, relationship.From), from.CustomExtensions) ||
-				!s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetDataset, datasetAssetRef(candidate.model, relationship.To), to.CustomExtensions) {
+			if !s.visibleRelationship(ctx, project, idx, relationship) {
 				continue
 			}
 			governance, governanceErr := governanceEvidence(relationship.CustomExtensions)
@@ -250,13 +245,20 @@ func (s *DiscoveryService) getModel(ctx context.Context, project, name string) (
 	}
 	for relationshipIndex := range idx.Model.Relationships {
 		relationship := &idx.Model.Relationships[relationshipIndex]
-		from, to := idx.Datasets[relationship.From], idx.Datasets[relationship.To]
-		if from == nil || to == nil || !s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetRelationship, relationshipAssetRef(name, relationship.Name), relationship.CustomExtensions) ||
-			!s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetDataset, datasetAssetRef(name, relationship.From), from.CustomExtensions) ||
-			!s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetDataset, datasetAssetRef(name, relationship.To), to.CustomExtensions) {
+		if !s.visibleRelationship(ctx, project, idx, relationship) {
 			continue
 		}
 		projected.Relationships = append(projected.Relationships, *relationship)
+	}
+	projected.CustomExtensions = nil
+	for _, ext := range idx.Model.CustomExtensions {
+		rel, err := ossie.RangeRelationship(ext)
+		if err != nil {
+			return nil, err
+		}
+		if rel == nil || s.visibleRelationship(ctx, project, idx, rel) {
+			projected.CustomExtensions = append(projected.CustomExtensions, ext)
+		}
 	}
 	return &projected, nil
 }
@@ -394,7 +396,7 @@ func (s *DiscoveryService) getMetricDimensions(ctx context.Context, project, mod
 				}
 				path := datasetPath(pathPlan, datasetName)
 				for _, relationship := range path {
-					if relationship == nil || !s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetRelationship, relationshipAssetRef(model, relationship.Name), relationship.CustomExtensions) {
+					if !s.visibleRelationship(ctx, project, idx, relationship) {
 						continue dimensionLoop
 					}
 				}
@@ -443,18 +445,38 @@ func (s *DiscoveryService) getRelationships(ctx context.Context, project, model 
 	out := make([]*ossie.Relationship, 0, len(names))
 	for _, name := range names {
 		relationship := idx.Relationships[name]
-		if relationship == nil || !s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetRelationship, relationshipAssetRef(model, name), relationship.CustomExtensions) {
-			continue
-		}
-		from, to := idx.Datasets[relationship.From], idx.Datasets[relationship.To]
-		if from == nil || to == nil || !s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetDataset, datasetAssetRef(model, relationship.From), from.CustomExtensions) ||
-			!s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetDataset, datasetAssetRef(model, relationship.To), to.CustomExtensions) {
+		if !s.visibleRelationship(ctx, project, idx, relationship) {
 			continue
 		}
 		out = append(out, relationship)
 	}
 	return out, nil
 }
+func (s *DiscoveryService) visibleRelationship(ctx context.Context, project string, idx *manifest.ModelIndex, rel *ossie.Relationship) bool {
+	model := idx.Model.Name
+	if rel == nil || !s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetRelationship, relationshipAssetRef(model, rel.Name), rel.CustomExtensions) {
+		return false
+	}
+	for _, endpoint := range []struct {
+		dataset string
+		columns []string
+	}{{rel.From, rel.FromColumns}, {rel.To, rel.ToColumns}} {
+		ds := idx.Datasets[endpoint.dataset]
+		if ds == nil || !s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetDataset, datasetAssetRef(model, ds.Name), ds.CustomExtensions) {
+			return false
+		}
+		if rel.Between {
+			for _, column := range endpoint.columns {
+				h := idx.Fields[ds.Name+"."+column]
+				if h == nil || (h.Field.Dimension != nil && !s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetDimension, dimensionAssetRef(model, ds.Name, column), h.Field.CustomExtensions)) {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
 func (s *DiscoveryService) model(ctx context.Context, project, name string) (*manifest.ModelIndex, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

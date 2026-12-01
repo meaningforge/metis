@@ -182,8 +182,11 @@ func validateModel(m *SemanticModel) error {
 		}
 	}
 	relationships := map[string]struct{}{}
-	for i := range m.Relationships {
-		rel := &m.Relationships[i]
+	edges, err := EffectiveRelationships(m)
+	if err != nil {
+		return invalid("invalid METIS range relationship", map[string]any{"model": m.Name, "cause": err.Error()})
+	}
+	for _, rel := range edges {
 		if rel.Name == "" || rel.From == "" || rel.To == "" {
 			return invalid("relationship name/from/to are required", map[string]any{"model": m.Name, "relationship": rel.Name})
 		}
@@ -196,6 +199,17 @@ func validateModel(m *SemanticModel) error {
 		}
 		if _, ok := datasets[rel.To]; !ok {
 			return invalid("relationship target dataset not found", map[string]any{"model": m.Name, "relationship": rel.Name, "dataset": rel.To})
+		}
+		if rel.Between {
+			if len(rel.FromColumns) != 1 || len(rel.ToColumns) != 2 {
+				return invalid("range relationship requires one value and two bounds", map[string]any{"relationship": rel.Name})
+			}
+			for _, operand := range []struct{ dataset, column string }{{rel.From, rel.FromColumns[0]}, {rel.To, rel.ToColumns[0]}, {rel.To, rel.ToColumns[1]}} {
+				if err := validateRangeOperand(datasets[operand.dataset], operand.column); err != nil {
+					return invalid("invalid METIS range relationship", map[string]any{"relationship": rel.Name, "cause": err.Error()})
+				}
+			}
+			continue
 		}
 		if len(rel.FromColumns) == 0 || len(rel.FromColumns) != len(rel.ToColumns) {
 			return invalid("relationship columns must be non-empty and have matching cardinality", map[string]any{"model": m.Name, "relationship": rel.Name})

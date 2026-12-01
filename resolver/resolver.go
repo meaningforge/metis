@@ -282,6 +282,9 @@ func resolveRelationshipExistence(model *manifest.ModelIndex, out *SemanticQuery
 	if relationship == nil {
 		return invalidQuery("relationship not found", map[string]any{"relationship": predicate.Relationship})
 	}
+	if relationship.Between {
+		return unsupportedQueryShape("range joins are not equality correlations for relationship existence", map[string]any{"relationship": relationship.Name})
+	}
 	if _, temporal, err := ossie.TemporalRelationship(relationship); err != nil {
 		return invalidQuery("relationship existence has invalid relationship metadata", map[string]any{"relationship": predicate.Relationship})
 	} else if temporal {

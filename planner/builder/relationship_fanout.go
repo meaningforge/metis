@@ -99,7 +99,8 @@ func relationshipJoinMultiplicity(datasets map[string]*ossie.Dataset, join seman
 	default:
 		return "", nil, &serrors.Error{Code: serrors.ErrInternalInvariant, Message: "planned join does not match relationship endpoints", Details: map[string]any{"relationship": rel.Name}}
 	}
-	if datasetColumnsAreUnique(target, targetColumns) {
+	// Unique keys on the bounds do not prove that intervals are disjoint.
+	if !rel.Between && datasetColumnsAreUnique(target, targetColumns) {
 		return semanticplan.RelationshipAtMostOne, targetColumns, nil
 	}
 	return semanticplan.RelationshipMayFanout, targetColumns, nil

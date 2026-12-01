@@ -245,21 +245,7 @@ func (s *SemanticSearchService) enumerateSemanticSearchItems(ctx context.Context
 			item.Governance = &governance
 		case AssetRelationship:
 			relationship := idx.Relationships[candidate.name]
-			if relationship == nil || !s.discovery.canAccessAsset(ctx, projectID, ProjectActionDiscover, AssetRelationship, relationshipAssetRef(candidate.model, candidate.name), relationship.CustomExtensions) {
-				continue
-			}
-			endpointsVisible := true
-			for _, datasetName := range []string{relationship.From, relationship.To} {
-				dataset := idx.Datasets[datasetName]
-				key := candidate.model + "\x00" + datasetName
-				visible, checked := datasetVisibility[key]
-				if !checked {
-					visible = dataset != nil && s.discovery.canAccessAsset(ctx, projectID, ProjectActionDiscover, AssetDataset, datasetAssetRef(candidate.model, datasetName), dataset.CustomExtensions)
-					datasetVisibility[key] = visible
-				}
-				endpointsVisible = endpointsVisible && visible
-			}
-			if !endpointsVisible {
+			if !s.discovery.visibleRelationship(ctx, projectID, idx, relationship) {
 				continue
 			}
 			item.Description = relationship.From + " to " + relationship.To

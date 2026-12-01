@@ -321,6 +321,9 @@ func projectExpr(expr Expr) (CanonicalExpr, error) {
 		return CanonicalExpr{Kind: "opaque", SQL: value.SQL, Dialect: value.Dialect}, nil
 	case ColumnRef:
 		return CanonicalExpr{Kind: "column", Table: value.Table, Name: value.Name}, nil
+	case BetweenColumnsExpr:
+		args, err := projectExprs([]Expr{value.Value, value.Lower, value.Upper})
+		return CanonicalExpr{Kind: "between_columns", Args: args}, err
 	case BinaryExpr:
 		left, err := projectExpr(value.Left)
 		if err != nil {

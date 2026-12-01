@@ -95,6 +95,8 @@ type Metric struct {
 }
 
 type Relationship struct {
+	// Between marks a runtime edge derived from a model-level range extension.
+	Between          bool              `yaml:"-" json:"-"`
 	AIContext        AIContext         `yaml:"ai_context,omitempty" json:"ai_context,omitempty"`
 	CustomExtensions []CustomExtension `yaml:"custom_extensions,omitempty" json:"custom_extensions,omitempty"`
 	From             string            `yaml:"from" json:"from"`

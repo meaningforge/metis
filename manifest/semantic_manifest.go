@@ -83,13 +83,12 @@ func BuildProjectManifestWithAnalyzer(project string, doc *ossie.Document, analy
 			metric := &m.Metrics[j]
 			idx.Metrics[metric.Name] = metric
 		}
-		for j := range m.Relationships {
-			rel := &m.Relationships[j]
-			idx.Relationships[rel.Name] = rel
+		rels, err := ossie.EffectiveRelationships(m)
+		if err != nil {
+			return nil, err
 		}
-		rels := make([]*ossie.Relationship, 0, len(m.Relationships))
-		for j := range m.Relationships {
-			rels = append(rels, &m.Relationships[j])
+		for _, rel := range rels {
+			idx.Relationships[rel.Name] = rel
 		}
 		idx.Graph = NewRelationshipGraph(rels)
 		analyses, dependencies, err := buildMetricDependencyIndexWithAnalyzer(idx, analyzer)

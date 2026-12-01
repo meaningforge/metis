@@ -14,6 +14,7 @@ import (
 	native "github.com/duckdb/duckdb-go/v2"
 	service "github.com/meaningforge/metis/app/service/semantic"
 	"github.com/meaningforge/metis/query"
+	rendersql "github.com/meaningforge/metis/renderer/sql"
 )
 
 // Compare the two result bags on the same database, including NULLs and
@@ -40,12 +41,6 @@ func TestOssieMultihopReference(t *testing.T) {
 	db := sql.OpenDB(conn)
 	defer db.Close()
 	if _, err := db.Exec(readUpstream(t, "scott/scott.sql")); err != nil {
-		t.Fatal(err)
-	}
-	// B07 uses an explicit range join. Expose exactly those matching pairs as
-	// an ordinary relation so Métis can follow declared equijoins to the grade.
-	if _, err := db.Exec(`CREATE VIEW scott.emp_grade AS SELECT e.empno,s.grade FROM scott.emp e
-		JOIN scott.salgrade s ON e.sal BETWEEN s.losal AND s.hisal`); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile("testdata/scott_multihop.yaml")
@@ -84,21 +79,83 @@ func TestOssieMultihopReference(t *testing.T) {
 				t.Fatal(err)
 			}
 			rendered := result.SqlRenderResult
-			var params []any
-			for _, p := range rendered.Parameters {
-				params = append(params, p.Value)
+			if tc.name == "B7" && !strings.Contains(rendered.SQL, `"emp"."sal" BETWEEN "salgrade"."losal" AND "salgrade"."hisal"`) {
+				t.Fatalf("missing direct salary range join in B07 SQL:\n%s", rendered.SQL)
 			}
-			comparison := "WITH actual AS (" + rendered.SQL + "), expected AS (" + reference + `) SELECT
-			(SELECT count(*) FROM actual),
-			(SELECT count(*) FROM (SELECT * FROM expected EXCEPT ALL SELECT * FROM actual)),
-			(SELECT count(*) FROM (SELECT * FROM actual EXCEPT ALL SELECT * FROM expected))`
-			var count, missing, extra int
-			if err := db.QueryRow(comparison, params...).Scan(&count, &missing, &extra); err != nil {
+			compareResultBags(t, db, rendered, reference, tc.groups)
+		})
+	}
+}
+
+func compareResultBags(t *testing.T, db *sql.DB, rendered rendersql.SqlRenderResult, reference string, wantRows int) {
+	t.Helper()
+	var params []any
+	for _, p := range rendered.Parameters {
+		params = append(params, p.Value)
+	}
+	comparison := "WITH actual AS (" + rendered.SQL + "), expected AS (" + reference + `) SELECT
+		(SELECT count(*) FROM actual),
+		(SELECT count(*) FROM (SELECT * FROM expected EXCEPT ALL SELECT * FROM actual)),
+		(SELECT count(*) FROM (SELECT * FROM actual EXCEPT ALL SELECT * FROM expected))`
+	var count, missing, extra int
+	if err := db.QueryRow(comparison, params...).Scan(&count, &missing, &extra); err != nil {
+		t.Fatal(err)
+	}
+	if count != wantRows || missing != 0 || extra != 0 {
+		t.Fatalf("groups=%d missing=%d extra=%d; SQL:\n%s", count, missing, extra, rendered.SQL)
+	}
+}
+
+func TestSalaryRangeScopedAggregates(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "overlap.duckdb")
+	conn, err := native.NewConnector(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := sql.OpenDB(conn)
+	defer db.Close()
+	_, err = db.Exec(`
+		CREATE SCHEMA scott;
+		CREATE TABLE scott.dept(deptno INT PRIMARY KEY);
+		INSERT INTO scott.dept VALUES (10),(20);
+		CREATE TABLE scott.emp(empno INT PRIMARY KEY, deptno INT, ename VARCHAR, sal DECIMAL(8,2));
+		INSERT INTO scott.emp VALUES (1,10,'A',100),(2,10,'B',100),(3,20,'C',200),(4,20,'D',300),
+			(5,20,'E',99.99),(6,20,'F',300.01),(7,20,'G',NULL);
+		CREATE TABLE scott.salgrade(grade INT PRIMARY KEY, losal INT, hisal INT);
+		INSERT INTO scott.salgrade VALUES (1,100,200),(2,200,300),(3,200,200),
+			(4,NULL,300),(5,100,NULL),(6,300,100);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("testdata/scott_multihop.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := scopedRuntime(t, raw, path)
+	homes := []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "departments"}}
+	for _, tc := range []struct {
+		name, group string
+		metrics     []query.MetricRef
+		filters     query.Predicate
+		want        string
+		rows        int
+	}{
+		{"inclusive_bounds", "grade", homes, nil, "VALUES (1,3,400,2),(2,2,500,1),(3,1,200,1)", 3},
+		{"overlap_total", "", homes, query.Predicate{query.Leaf("grade", query.FilterIN, []string{"1", "2", "3"})}, "VALUES (4,700,2)", 1},
+		{"empty_ranges", "", homes, query.Predicate{query.Leaf("grade", query.FilterIN, []string{"4", "5", "6"})}, "VALUES (0,NULL,0)", 1},
+		{"reverse_range", "ename", []query.MetricRef{{Name: "grades"}}, nil, "VALUES ('A',1),('B',1),('C',3),('D',1)", 4},
+		{"reverse_total", "", []query.MetricRef{{Name: "grades"}}, query.Predicate{query.Leaf("emp.ename", query.FilterIN, []string{"A", "B", "C", "D"})}, "VALUES (3)", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := query.SemanticQuery{Project: "sales", Model: "scott_model", Metrics: tc.metrics, Filters: tc.filters}
+			if tc.group != "" {
+				q.Dimensions = []query.DimensionRef{{Name: tc.group}}
+			}
+			result, err := rt.Compile.Compile(context.Background(), service.CompileRequest{Query: q, Dialect: "DUCKDB"})
+			if err != nil {
 				t.Fatal(err)
 			}
-			if count != tc.groups || missing != 0 || extra != 0 {
-				t.Fatalf("groups=%d missing=%d extra=%d", count, missing, extra)
-			}
+			compareResultBags(t, db, result.SqlRenderResult, tc.want, tc.rows)
 		})
 	}
 }

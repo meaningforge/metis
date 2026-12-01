@@ -128,6 +128,11 @@ func (ColumnRef) sqlPlanExpr() {}
 // NullSafeEqual treats two NULL grouping keys as belonging to the same group.
 const NullSafeEqual = "IS NOT DISTINCT FROM"
 
+// BetweenColumnsExpr is an inclusive range comparison between physical columns.
+type BetweenColumnsExpr struct{ Value, Lower, Upper ColumnRef }
+
+func (BetweenColumnsExpr) sqlPlanExpr() {}
+
 type BinaryExpr struct {
 	Left     Expr
 	Operator string
