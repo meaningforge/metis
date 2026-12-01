@@ -1,0 +1,48 @@
+version: 0.3.0.dev0
+name: fulfillment
+datasets:
+  - name: orders
+    source: main.orders
+    primary_key: [shop, order_id]
+    fields:
+      - {name: shop, datatype: String, expression: {sql: shop}}
+      - {name: order_id, datatype: Integer, expression: {sql: order_id}}
+      - {name: amount, datatype: Integer, expression: {sql: amount}}
+    metrics:
+      - {name: amount_sum, datatype: Integer, expression: {sql: SUM(amount)}}
+      - {name: rows, datatype: Integer, expression: {sql: COUNT(*)}}
+  - name: items
+    source: main.items
+    primary_key: [shop, order_id, line]
+    fields:
+      - {name: shop, datatype: String, expression: {sql: shop}}
+      - {name: order_id, datatype: Integer, expression: {sql: order_id}}
+      - {name: line, datatype: Integer, expression: {sql: line}}
+      - {name: units, datatype: Integer, expression: {sql: units}}
+    metrics:
+      - {name: units_sum, datatype: Integer, expression: {sql: SUM(units)}}
+      - {name: rows, datatype: Integer, expression: {sql: COUNT(line)}}
+  - name: shipments
+    source: main.shipments
+    primary_key: [shipment_id]
+    fields:
+      - {name: shipment_id, datatype: Integer, expression: {sql: shipment_id}}
+      - {name: shop, datatype: String, expression: {sql: shop}}
+      - {name: order_id, datatype: Integer, expression: {sql: order_id}}
+      - {name: line, datatype: Integer, expression: {sql: line}}
+      - {name: band, datatype: String, dimension: {}, expression: {sql: band}}
+      - {name: weight, datatype: Integer, expression: {sql: weight}}
+    metrics:
+      - {name: weight_sum, datatype: Integer, expression: {sql: SUM(weight)}}
+      - {name: rows, datatype: Integer, expression: {sql: COUNT(*)}}
+relationships:
+  - {name: order_items, from: orders, from_columns: [shop, order_id], to: items, to_columns: [shop, order_id], cardinality: OneToMany}
+  - {name: item_shipments, from: items, from_columns: [shop, order_id, line], to: shipments, to_columns: [shop, order_id, line], cardinality: OneToMany}
+metrics:
+  - {name: revenue, datatype: Integer, expression: {sql: AGG(orders.amount_sum)}}
+  - {name: order_count, datatype: Integer, expression: {sql: AGG(orders.rows)}}
+  - {name: units, datatype: Integer, expression: {sql: AGG(items.units_sum)}}
+  - {name: item_count, datatype: Integer, expression: {sql: AGG(items.rows)}}
+  - {name: shipped_weight, datatype: Integer, expression: {sql: AGG(shipments.weight_sum)}}
+  - {name: shipment_count, datatype: Integer, expression: {sql: AGG(shipments.rows)}}
+  - {name: plain_revenue, datatype: Integer, expression: {sql: SUM(orders.amount)}}

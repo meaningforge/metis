@@ -55,6 +55,16 @@ func (a *FanoutAdmissionEvidence) Clone() *FanoutAdmissionEvidence {
 	return &copy
 }
 
+// ScopedFanoutAdmission identifies the row reduction for this source scan.
+func (s SemanticSourceState) ScopedFanoutAdmission() *FanoutAdmissionEvidence {
+	for _, edge := range s.PopulationPreservationEvidence {
+		if a := edge.Admission; a != nil && len(a.HomeKey) > 0 {
+			return a
+		}
+	}
+	return nil
+}
+
 type PopulationPreservationObligationEvidence struct {
 	Obligation PopulationPreservationObligation `json:"obligation"`
 	Status     PopulationPreservationStatus     `json:"status"`

@@ -47,7 +47,7 @@ func multiHomeSQLPlan(plan *semanticplan.SemanticPlan, dialect string) (*sqlplan
 		}
 		home := work.Root.Name
 		previous, exists := scans[home]
-		if len(work.Joins) > 1 || (exists && id != previous) {
+		if exists && id != previous {
 			return nil, scopedShapeError()
 		}
 		if !exists {
@@ -55,9 +55,6 @@ func multiHomeSQLPlan(plan *semanticplan.SemanticPlan, dialect string) (*sqlplan
 			scans[home] = id
 		}
 		nodesByHome[home] = append(nodesByHome[home], node)
-	}
-	if len(homes) != 2 {
-		return nil, scopedShapeError()
 	}
 	slices.Sort(homes)
 	outputs := map[string]sqlplan.Expr{}
