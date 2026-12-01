@@ -162,6 +162,17 @@ func PlanSourceEvaluation(model *manifest.ModelIndex, metricName string, resolve
 		return "", nil, nil, nil, err
 	}
 	for i := range joins {
+		if len(joins) == 1 && evidence[i].Multiplicity == semanticplan.RelationshipMayFanout {
+			home := model.Datasets[requirement.Root]
+			fn, column, scoped := ossie.ScopedAggregate(model.Model, home.Name, metricName, resolved.Source)
+			if scoped && len(home.PrimaryKey) > 0 {
+				evidence[i].Admission = &semanticplan.FanoutAdmissionEvidence{
+					Aggregation: fn, DuplicateSensitivity: expression.DuplicateSensitive,
+					HomeKey: append([]string(nil), home.PrimaryKey...), InputColumn: column,
+				}
+				continue
+			}
+		}
 		if err := admitMetricRelationshipJoin(joins[i], &evidence[i], resolved); err != nil {
 			return "", nil, nil, nil, err
 		}

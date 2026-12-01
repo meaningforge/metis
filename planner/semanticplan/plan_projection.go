@@ -492,6 +492,10 @@ func projectPopulationPreservationEvidence(p *projector, evidence PopulationPres
 			p.absent("fanout_admission")
 		} else {
 			p.node("fanout_admission", func() {
+				if len(evidence.Admission.HomeKey) > 0 {
+					p.textSequence("home_key", evidence.Admission.HomeKey)
+					p.text("input_column", evidence.Admission.InputColumn)
+				}
 				p.text("aggregation", evidence.Admission.Aggregation)
 				p.text("duplicate_sensitivity", string(evidence.Admission.DuplicateSensitivity))
 			})

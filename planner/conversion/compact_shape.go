@@ -28,6 +28,10 @@ func planOwnedQueryShape(plan *semanticplan.SemanticPlan) (sqlQueryShape, error)
 	if strategy := LoweringStrategyForPlan(plan); strategy != SemanticLoweringCompact {
 		return sqlQueryShape{}, fmt.Errorf("plan lowers %s, which is not a single scan", strategy)
 	}
+	return singleScanShape(plan)
+}
+
+func singleScanShape(plan *semanticplan.SemanticPlan) (sqlQueryShape, error) {
 	scan := plan.Nodes[0]
 	if err := semanticplan.ValidateNode(scan); err != nil {
 		return sqlQueryShape{}, err

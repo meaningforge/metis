@@ -157,3 +157,25 @@ func TestScopedMetricMigration(t *testing.T) {
 		}
 	}
 }
+
+func TestScopedOneToManyRoundTrip(t *testing.T) {
+	raw := fixture(t, "testdata/scoped_join.json")
+	runtime, err := MigrateSimple(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := MigrateSimple(runtime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want, got any
+	if err := json.Unmarshal(raw, &want); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(output, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("cross-table round trip changed model: %s", output)
+	}
+}

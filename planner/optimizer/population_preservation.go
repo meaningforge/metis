@@ -16,10 +16,7 @@ func filterPopulationPreservationEvidence(evidence []semanticplan.PopulationPres
 		}
 		wanted[key]--
 		candidate.Obligations = append([]semanticplan.PopulationPreservationObligationEvidence(nil), candidate.Obligations...)
-		if candidate.Admission != nil {
-			admission := *candidate.Admission
-			candidate.Admission = &admission
-		}
+		candidate.Admission = candidate.Admission.Clone()
 		out = append(out, candidate)
 	}
 	return out

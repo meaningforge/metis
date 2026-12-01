@@ -115,10 +115,7 @@ func ClonePopulationPreservationEvidence(in []PopulationPreservationEvidence) []
 	out := append([]PopulationPreservationEvidence(nil), in...)
 	for i := range out {
 		out[i].Obligations = append([]PopulationPreservationObligationEvidence(nil), in[i].Obligations...)
-		if in[i].Admission != nil {
-			admission := *in[i].Admission
-			out[i].Admission = &admission
-		}
+		out[i].Admission = in[i].Admission.Clone()
 	}
 	return out
 }

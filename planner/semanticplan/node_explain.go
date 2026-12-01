@@ -197,10 +197,7 @@ func explainSemanticPlanNode(node SemanticPlanNode) SemanticPlanNodeExplanation 
 			Preserved:    evidence.Preserved(),
 			Obligations:  append([]PopulationPreservationObligationEvidence(nil), evidence.Obligations...),
 		})
-		if evidence.Admission != nil {
-			admission := *evidence.Admission
-			explanation.PopulationPreservation[len(explanation.PopulationPreservation)-1].Admission = &admission
-		}
+		explanation.PopulationPreservation[len(explanation.PopulationPreservation)-1].Admission = evidence.Admission.Clone()
 	}
 	for _, input := range base.Inputs {
 		explanation.Inputs = append(explanation.Inputs, input.NodeID)

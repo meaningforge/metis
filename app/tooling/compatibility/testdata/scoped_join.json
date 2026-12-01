@@ -1,0 +1,36 @@
+{
+  "version": "0.3.0.dev0",
+  "name": "sales",
+  "datasets": [
+    {
+      "name": "orders",
+      "source": "main.orders",
+      "primary_key": ["shop", "order_id"],
+      "fields": [
+        {"name":"shop","datatype":"String","expression":{"sql":"shop"}},
+        {"name":"order_id","datatype":"Integer","expression":{"sql":"order_id"}},
+        {"name":"amount","datatype":"Integer","expression":{"sql":"amount"}}
+      ],
+      "metrics": [
+        {"name":"revenue","datatype":"Integer","expression":{"sql":"SUM(amount)"}},
+        {"name":"priced","datatype":"Integer","expression":{"sql":"COUNT(amount)"}}
+      ]
+    },
+    {
+      "name":"items",
+      "source":"main.items",
+      "fields":[
+        {"name":"shop","datatype":"String","expression":{"sql":"shop"}},
+        {"name":"order_id","datatype":"Integer","expression":{"sql":"order_id"}},
+        {"name":"category","datatype":"String","dimension":{},"expression":{"sql":"category"}}
+      ]
+    }
+  ],
+  "relationships":[
+    {"name":"order_items","from":"orders","from_columns":["shop","order_id"],"to":"items","to_columns":["shop","order_id"],"cardinality":"OneToMany"}
+  ],
+  "metrics":[
+    {"name":"total","datatype":"Integer","expression":{"sql":"AGG(orders.revenue)"}},
+    {"name":"priced_count","datatype":"Integer","expression":{"sql":"AGG(orders.priced)"}}
+  ]
+}
