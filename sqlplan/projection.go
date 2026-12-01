@@ -321,6 +321,8 @@ func projectExpr(expr Expr) (CanonicalExpr, error) {
 		return CanonicalExpr{Kind: "opaque", SQL: value.SQL, Dialect: value.Dialect}, nil
 	case ColumnRef:
 		return CanonicalExpr{Kind: "column", Table: value.Table, Name: value.Name}, nil
+	case FloatAverageExpr:
+		return CanonicalExpr{Kind: "float_average", Table: value.Column.Table, Name: value.Column.Name}, nil
 	case BetweenColumnsExpr:
 		args, err := projectExprs([]Expr{value.Value, value.Lower, value.Upper})
 		return CanonicalExpr{Kind: "between_columns", Args: args}, err

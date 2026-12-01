@@ -20,13 +20,46 @@ type MetricScopes struct {
 	ReversedRelationships []string          `json:"reversed_relationships,omitempty"`
 }
 
-var scopedRuntimeAggregate = regexp.MustCompile(`^(SUM|COUNT)\(([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\)$`)
+// ColumnAggregate describes the single-input aggregates supported by the
+// scope adapter. AVG uses Ossie's explicit floating-point operand.
+type ColumnAggregate struct {
+	Function string
+	Dataset  string
+	Column   string
+}
+
+const aggregateColumn = `(?:([a-z_][a-z0-9_]*)\.)?([a-z_][a-z0-9_]*)`
+
+var simpleColumnAggregate = regexp.MustCompile(`^(SUM|COUNT)\(` + aggregateColumn + `\)$`)
+var floatingAverage = regexp.MustCompile(`^AVG\(CAST\(` + aggregateColumn + ` AS DOUBLE\)\)$`)
+
+func ParseColumnAggregate(sql string) (ColumnAggregate, bool) {
+	if m := simpleColumnAggregate.FindStringSubmatch(sql); m != nil {
+		return ColumnAggregate{Function: m[1], Dataset: m[2], Column: m[3]}, true
+	}
+	if m := floatingAverage.FindStringSubmatch(sql); m != nil {
+		return ColumnAggregate{Function: "AVG", Dataset: m[1], Column: m[2]}, true
+	}
+	return ColumnAggregate{}, false
+}
+
+// SQL binds the input to dataset, or leaves it local when dataset is empty.
+func (a ColumnAggregate) SQL(dataset string) string {
+	input := a.Column
+	if dataset != "" {
+		input = dataset + "." + input
+	}
+	if a.Function == "AVG" {
+		input = "CAST(" + input + " AS DOUBLE)"
+	}
+	return a.Function + "(" + input + ")"
+}
 
 // ScopedAggregate recognizes only the exact executable aggregate shared by
 // the selected metric and its declared local measure in the migrated model.
 func ScopedAggregate(model *SemanticModel, dataset, metric, sql string) (function, column string, ok bool) {
-	match := scopedRuntimeAggregate.FindStringSubmatch(sql)
-	if model == nil || match == nil || match[2] != dataset {
+	agg, parsed := ParseColumnAggregate(sql)
+	if model == nil || !parsed || agg.Dataset != dataset {
 		return "", "", false
 	}
 	for _, ext := range model.CustomExtensions {
@@ -51,7 +84,7 @@ func ScopedAggregate(model *SemanticModel, dataset, metric, sql string) (functio
 		for _, m := range model.Metrics {
 			forms := m.Expression.Dialects
 			if m.Name == dataset+"__"+local && len(forms) == 1 && forms[0].Dialect == DialectANSISQL && forms[0].Expression == sql {
-				return match[1], match[3], true
+				return agg.Function, agg.Column, true
 			}
 		}
 	}

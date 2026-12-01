@@ -135,6 +135,8 @@ func exprKind(expr Expr) string {
 		return "opaque"
 	case ColumnRef:
 		return "column"
+	case FloatAverageExpr:
+		return "float_average"
 	case BetweenColumnsExpr:
 		return "between_columns"
 	case BinaryExpr:

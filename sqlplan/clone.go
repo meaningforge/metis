@@ -110,7 +110,7 @@ func cloneExpr(expr Expr) Expr {
 	switch value := expr.(type) {
 	case nil:
 		return nil
-	case OpaqueExpr, ColumnRef, BetweenColumnsExpr:
+	case OpaqueExpr, ColumnRef, FloatAverageExpr, BetweenColumnsExpr:
 		return value
 	case BinaryExpr:
 		value.Left = cloneExpr(value.Left)

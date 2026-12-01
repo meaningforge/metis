@@ -16,7 +16,6 @@ import (
 // This subset has the same field resolution and aggregate semantics in both
 // snapshots. A general ANSI expression is not portable OSSIE_SQL_2026.
 var identifier = regexp.MustCompile("^[a-z_][a-z0-9_]*$")
-var aggregate = regexp.MustCompile(`^(SUM|COUNT)\(([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\)$`)
 
 func rows(obj map[string]any, key string) []map[string]any {
 	raw, _ := obj[key].([]any)
@@ -48,7 +47,7 @@ func translateExpression(asset map[string]any, forward bool) (string, error) {
 }
 
 // MigrateSimple converts one standalone model with identity-bound keys and simple
-// SUM/COUNT metrics. Unsupported constructs require an explicit model review.
+// column aggregate metrics. Unsupported constructs require an explicit model review.
 func MigrateSimple(raw []byte) ([]byte, error) {
 	r, _, err := Inspect(raw)
 	if err != nil {
@@ -309,14 +308,17 @@ func translateModel(obj map[string]any, forward bool) error {
 		if err != nil {
 			return err
 		}
-		match := aggregate.FindStringSubmatch(sql)
-		if match == nil {
-			return fmt.Errorf("metric %v requires simple COUNT or SUM", m["name"])
+		agg, ok := ossie.ParseColumnAggregate(sql)
+		if !ok || agg.Dataset == "" {
+			return fmt.Errorf("metric %v requires a qualified SUM, COUNT or AVG(CAST(field AS DOUBLE))", m["name"])
 		}
-		t := tables[match[2]]
-		dt := t.types[match[3]]
-		if t.fields[match[3]] != match[3] || (match[1] == "SUM" && dt != "Integer" && dt != "Decimal" && dt != "Float") {
-			return fmt.Errorf("unsupported aggregate input %s.%s", match[2], match[3])
+		t := tables[agg.Dataset]
+		dt := t.types[agg.Column]
+		if t.fields[agg.Column] != agg.Column || (agg.Function != "COUNT" && dt != "Integer" && dt != "Decimal" && dt != "Float") {
+			return fmt.Errorf("unsupported aggregate input %s.%s", agg.Dataset, agg.Column)
+		}
+		if agg.Function == "AVG" && m["datatype"] != nil && m["datatype"] != "Float" {
+			return fmt.Errorf("floating average %v requires Float output", m["name"])
 		}
 	}
 	return nil

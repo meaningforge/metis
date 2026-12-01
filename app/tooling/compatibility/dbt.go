@@ -141,16 +141,16 @@ func MigrateDBT(raw, receipt, review []byte, name string) ([]byte, error) {
 		if len(metric.CustomExtensions) > 0 || len(expr) != 1 || expr[0].Dialect != ossie.DialectANSISQL || fix.MetricTypes[metric.Name] == "" {
 			return nil, fmt.Errorf("unsupported or unreviewed metric %s", metric.Name)
 		}
-		match := aggregate.FindStringSubmatch(expr[0].Expression)
-		if match == nil || fix.Columns[match[2]][match[3]] == "" {
+		agg, ok := ossie.ParseColumnAggregate(expr[0].Expression)
+		if !ok || agg.Dataset == "" || (agg.Function != "COUNT" && agg.Function != "SUM") || fix.Columns[agg.Dataset][agg.Column] == "" {
 			return nil, fmt.Errorf("unresolved simple aggregate %s", metric.Name)
 		}
 		metric.Datatype = fix.MetricTypes[metric.Name]
-		input := fix.Columns[match[2]][match[3]]
+		input := fix.Columns[agg.Dataset][agg.Column]
 		numeric := func(t ossie.DataType) bool {
 			return t == ossie.DataTypeInteger || t == ossie.DataTypeDecimal || t == ossie.DataTypeFloat
 		}
-		if match[1] == "COUNT" && metric.Datatype != ossie.DataTypeInteger || match[1] == "SUM" && (!numeric(input) || !numeric(metric.Datatype)) {
+		if agg.Function == "COUNT" && metric.Datatype != ossie.DataTypeInteger || agg.Function == "SUM" && (!numeric(input) || !numeric(metric.Datatype)) {
 			return nil, fmt.Errorf("invalid reviewed aggregate type for %s", metric.Name)
 		}
 	}
