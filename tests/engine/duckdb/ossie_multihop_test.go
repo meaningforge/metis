@@ -59,6 +59,9 @@ func TestOssieMultihopReference(t *testing.T) {
 	}{
 		{"A6", "a06_nulls_follow_aggregate.ost", []query.MetricRef{{Name: "employees"}, {Name: "commissioned"}, {Name: "commission"}, {Name: "average_commission"}}, "emp.deptno", nil, 3},
 		{"A7", "a07_empty_input_set.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "average_salary"}}, "", query.Predicate{query.Leaf("emp.deptno", query.FilterEQ, "40")}, 1},
+		{"B2", "b02_filter_on_joined_relation.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "emp.job", query.Predicate{query.Leaf("dept.loc", query.FilterEQ, "NEW YORK")}, 3},
+		{"B4", "b04_one_side_counted_once.ost", []query.MetricRef{{Name: "departments"}, {Name: "employees"}}, "emp.job", nil, 5},
+		{"B18", "b18_filter_restricts_one_side_measure.ost", []query.MetricRef{{Name: "departments"}, {Name: "employees"}}, "emp.job", query.Predicate{query.Leaf("emp.sal", query.FilterGT, "1000")}, 5},
 		{"B7", "b07_three_way_join_fan_out.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "departments"}}, "grade", nil, 5},
 		// B08b starts at bonus. Only bonus recipients belong to its population.
 		{"B8b", "b08_many_to_many_chasm_trap.ost", []query.MetricRef{{Name: "salary"}, {Name: "bonuses"}, {Name: "bonus_amount"}, {Name: "pets"}}, "ename", query.Predicate{query.Leaf("bonus.job", query.FilterIsNotNull, nil)}, 2},
@@ -91,6 +94,14 @@ func TestOssieMultihopReference(t *testing.T) {
 				t.Fatalf("missing direct salary range join in B07 SQL:\n%s", rendered.SQL)
 			}
 			compareResultBags(t, db, rendered, reference, tc.groups)
+			if tc.name == "B18" {
+				request.Filters = query.Predicate{query.Logical(query.PredicateNot, query.Leaf("emp.sal", query.FilterLTE, "1000"))}
+				negated, err := rt.Compile.Compile(context.Background(), service.CompileRequest{Query: request, Dialect: "DUCKDB"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				compareResultBags(t, db, negated.SqlRenderResult, reference, tc.groups)
+			}
 		})
 	}
 }

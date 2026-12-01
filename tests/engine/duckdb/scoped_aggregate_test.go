@@ -100,6 +100,13 @@ func TestScopedAggregateOneToMany(t *testing.T) {
 				{nil, nil, zero, json.Number("2")},
 			}},
 			{"total", false, nil, [][]any{{json.Number("330"), json.Number("4"), json.Number("10")}}},
+			{"overlapping_or_branches", false, query.Predicate{query.Logical(query.PredicateOr,
+				query.Leaf("category", query.FilterEQ, "book"),
+				query.Logical(query.PredicateNot, query.Leaf("category", query.FilterEQ, "orphan")))},
+				[][]any{{json.Number("300"), three, json.Number("7")}}},
+			{"not_or_excludes_null", true, query.Predicate{query.Logical(query.PredicateNot, query.Logical(query.PredicateOr,
+				query.Leaf("category", query.FilterEQ, "book"), query.Leaf("category", query.FilterEQ, "toy")))},
+				[][]any{{"orphan", nil, zero, json.Number("1")}}},
 			{"filtered_total", false, query.Predicate{query.Leaf("category", query.FilterEQ, "book")}, [][]any{{json.Number("300"), three, json.Number("4")}}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -154,6 +161,19 @@ func TestScopedAggregateOneToMany(t *testing.T) {
 			})
 		}
 	})
+	t.Run("unscoped_hidden_metric", func(t *testing.T) {
+		// The order total is a plain model aggregate, while item_count still has a home.
+		model := bytes.Replace(raw, []byte("AGG(orders.revenue)"), []byte("SUM(orders.amount)"), 1)
+		rt := scopedRuntime(t, model, dbPath)
+		request := query.SemanticQuery{Project: "sales", Model: "sales", Metrics: []query.MetricRef{{Name: "item_count"}},
+			Filters: query.Predicate{query.Logical(query.PredicateNot, query.Leaf("category", query.FilterEQ, "toy")), query.Leaf("total", query.FilterGT, "0")}}
+		_, err := rt.Compile.Compile(ctx, service.CompileRequest{Query: request, Dialect: "DUCKDB"})
+		var apiErr *serrors.Error
+		if !errors.As(err, &apiErr) || apiErr.Code != serrors.ErrInvalidQuery {
+			t.Fatalf("expected unsupported multi-home filter, got %v", err)
+		}
+	})
+
 	t.Run("count_star_includes_null_amount", func(t *testing.T) {
 		model := bytes.Replace(raw, []byte("COUNT(amount)"), []byte("COUNT(*)"), 1)
 		rt := scopedRuntime(t, model, dbPath)
