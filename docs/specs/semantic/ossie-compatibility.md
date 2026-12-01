@@ -74,18 +74,23 @@ requested dimensions, then evaluates each scoped SUM or COUNT. Two equal-priced
 orders both contribute. An order in two categories contributes once to each.
 A total with a detail filter evaluates orders once across all matching items.
 
-One query can also request measures from both sides. Each home dataset is
+One query can request measures from several related tables. Each home dataset is
 aggregated independently at the query grain. The engine aligns the branches by
 all grouping keys, including NULL keys, retaining groups present on either side.
 For a category represented only by unmatched items, the order count is zero,
 the order sum is NULL, and the item count includes those items. Ungrouped
 totals are computed directly at each home grain.
 
-Fanout lowering covers a single ordinary join per scan with a primary key
-on each home that needs deduplication. Two-home alignment supports direct
-SUM and COUNT measures at a common output grain. Multiple fanout joins per
-scan, post-aggregation filters and advanced metric compositions with fanout
-remain outside this subset.
+A measure can follow multiple ordinary relationships, including consecutive
+one-to-many joins. Each home that fans out needs a declared primary key.
+After all joins and filters for that home, one row per complete home key and
+output group contributes to its SUM or COUNT. For example, in the
+[three-table fixture](../../../tests/engine/duckdb/testdata/scoped_chain.yaml),
+five red shipments belong to four items and three orders. A filter matching
+both red and blue shipments includes an order spanning those bands once in the
+ungrouped total. Post-aggregation filters and advanced metric compositions with
+fanout remain outside this subset.
+
 This implements the row identity rule from the upstream relational interface
 within Métis semantic queries. See [Ossie relational semantics, sections 8–9](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/core-spec/relational_semantics.md).
 
@@ -97,6 +102,17 @@ behavior. The portable migration scope is narrower than the native planner.
 Agent `get_model` identifies its runtime binding using `runtime_ossie_version`
 and `runtime_ossie_schema`. These fields describe the model representation the
 runtime consumes after migration.
+
+## Comparing multi-hop results with Apache Ossie
+
+With `OSSIE_GIT_DIR` pointing to an Apache Ossie Git object database containing
+the pinned 0.3 revision, run
+`CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run 'TestOssieMultihopReference|TestScopedAggregateAcrossTwoFanouts' -count=1`.
+The upstream comparison executes the Métis query and the pinned reference SQL
+on the same SCOTT data, checking every row and its multiplicity. B07 exposes
+the salary-range match as an employee-to-grade view. B08b restricts the result
+to bonus recipients and aligns the separate pet count by employee.
+See the upstream [three-way join](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b07_three_way_join_fan_out.ost) and [chasm trap](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b08_many_to_many_chasm_trap.ost) cases.
 
 ## Reproducing the dbt revenue case
 

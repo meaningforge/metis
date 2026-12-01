@@ -1,0 +1,58 @@
+version: 0.3.0.dev0
+name: scott_model
+datasets:
+  - name: dept
+    source: scott.dept
+    primary_key: [deptno]
+    fields:
+      - {name: deptno, datatype: Integer, expression: {sql: deptno}}
+    metrics:
+      - {name: dept_count, datatype: Integer, expression: {sql: COUNT(*)}}
+  - name: emp
+    source: scott.emp
+    primary_key: [empno]
+    unique_keys: [[ename]]
+    fields:
+      - {name: empno, datatype: Integer, expression: {sql: empno}}
+      - {name: deptno, datatype: Integer, expression: {sql: deptno}}
+      - {name: ename, datatype: String, dimension: {}, expression: {sql: ename}}
+      - {name: sal, datatype: Decimal, expression: {sql: sal}}
+    metrics:
+      - {name: emp_count, datatype: Integer, expression: {sql: COUNT(*)}}
+      - {name: sum_sal, datatype: Decimal, expression: {sql: SUM(sal)}}
+  - name: emp_grade
+    source: scott.emp_grade
+    fields:
+      - {name: empno, datatype: Integer, expression: {sql: empno}}
+      - {name: grade, datatype: Integer, dimension: {}, expression: {sql: grade}}
+  - name: bonus
+    source: scott.bonus
+    primary_key: [ename, job, sal, comm]
+    fields:
+      - {name: ename, datatype: String, expression: {sql: ename}}
+      - {name: job, datatype: String, dimension: {}, expression: {sql: job}}
+      - {name: sal, datatype: Decimal, expression: {sql: sal}}
+      - {name: comm, datatype: Decimal, expression: {sql: comm}}
+    metrics:
+      - {name: bonus_count, datatype: Integer, expression: {sql: COUNT(*)}}
+      - {name: sum_bonus, datatype: Decimal, expression: {sql: SUM(comm)}}
+  - name: pet
+    source: scott.pet
+    primary_key: [pname]
+    fields:
+      - {name: pname, datatype: String, expression: {sql: pname}}
+      - {name: empno, datatype: Integer, expression: {sql: empno}}
+    metrics:
+      - {name: pet_count, datatype: Integer, expression: {sql: COUNT(*)}}
+relationships:
+  - {name: emp_to_dept, from: emp, from_columns: [deptno], to: dept, to_columns: [deptno]}
+  - {name: grade_to_emp, from: emp_grade, from_columns: [empno], to: emp, to_columns: [empno]}
+  - {name: bonus_to_emp, from: bonus, from_columns: [ename], to: emp, to_columns: [ename]}
+  - {name: pet_to_emp, from: pet, from_columns: [empno], to: emp, to_columns: [empno]}
+metrics:
+  - {name: departments, datatype: Integer, expression: {sql: AGG(dept.dept_count)}}
+  - {name: employees, datatype: Integer, expression: {sql: AGG(emp.emp_count)}}
+  - {name: salary, datatype: Decimal, expression: {sql: AGG(emp.sum_sal)}}
+  - {name: bonuses, datatype: Integer, expression: {sql: AGG(bonus.bonus_count)}}
+  - {name: bonus_amount, datatype: Decimal, expression: {sql: AGG(bonus.sum_bonus)}}
+  - {name: pets, datatype: Integer, expression: {sql: AGG(pet.pet_count)}}

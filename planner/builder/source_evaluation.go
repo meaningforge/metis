@@ -161,23 +161,39 @@ func PlanSourceEvaluation(model *manifest.ModelIndex, metricName string, resolve
 	if err != nil {
 		return "", nil, nil, nil, err
 	}
+	admission := scopedFanoutAdmission(model, requirement.Root, metricName, resolved, joins)
 	for i := range joins {
-		if len(joins) == 1 && evidence[i].Multiplicity == semanticplan.RelationshipMayFanout {
-			home := model.Datasets[requirement.Root]
-			fn, column, scoped := ossie.ScopedAggregate(model.Model, home.Name, metricName, resolved.Source)
-			if scoped && len(home.PrimaryKey) > 0 {
-				evidence[i].Admission = &semanticplan.FanoutAdmissionEvidence{
-					Aggregation: fn, DuplicateSensitivity: expression.DuplicateSensitive,
-					HomeKey: append([]string(nil), home.PrimaryKey...), InputColumn: column,
-				}
-				continue
-			}
+		if admission != nil && evidence[i].Multiplicity == semanticplan.RelationshipMayFanout {
+			evidence[i].Admission = admission.Clone()
+			continue
 		}
 		if err := admitMetricRelationshipJoin(joins[i], &evidence[i], resolved); err != nil {
 			return "", nil, nil, nil, err
 		}
 	}
 	return requirement.Root, joins, pathPlan.RequiredDatasets, evidence, nil
+}
+
+// Every multiplying edge repeats rows of the same home scan. The SQL plan
+// reduces the complete filtered join tree to that home identity once per group.
+func scopedFanoutAdmission(model *manifest.ModelIndex, root, metricName string, resolved expression.ResolvedExpression, joins []semanticplan.Join) *semanticplan.FanoutAdmissionEvidence {
+	if len(joins) == 0 {
+		return nil
+	}
+	for _, join := range joins {
+		if join.Temporal != nil {
+			return nil
+		}
+	}
+	home := model.Datasets[root]
+	fn, column, ok := ossie.ScopedAggregate(model.Model, root, metricName, resolved.Source)
+	if !ok || len(home.PrimaryKey) == 0 {
+		return nil
+	}
+	return &semanticplan.FanoutAdmissionEvidence{
+		Aggregation: fn, DuplicateSensitivity: expression.DuplicateSensitive,
+		HomeKey: append([]string(nil), home.PrimaryKey...), InputColumn: column,
+	}
 }
 
 // BuildJoinTree produces a stable root-connected join tree from resolved

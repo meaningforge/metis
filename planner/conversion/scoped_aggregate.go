@@ -12,11 +12,8 @@ import (
 
 func scopedAdmission(node semanticplan.SemanticPlanNode) *semanticplan.FanoutAdmissionEvidence {
 	source, ok := semanticplan.NodeSourceState(node)
-	if ok && len(source.PopulationPreservationEvidence) == 1 {
-		a := source.PopulationPreservationEvidence[0].Admission
-		if a != nil && len(a.HomeKey) > 0 {
-			return a
-		}
+	if ok {
+		return source.ScopedFanoutAdmission()
 	}
 	return nil
 }

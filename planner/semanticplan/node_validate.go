@@ -2,6 +2,7 @@ package semanticplan
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/meaningforge/metis/serrors"
 )
@@ -159,13 +160,22 @@ func validateSourcePopulationPreservationEvidence(nodeID string, source Semantic
 	if len(source.PopulationPreservationEvidence) != len(source.Joins) {
 		return serrors.Internal("semantic source node population-preservation evidence does not cover its joins", map[string]any{"node": nodeID, "joins": len(source.Joins), "evidence": len(source.PopulationPreservationEvidence)})
 	}
+	home := source.ScopedFanoutAdmission()
 	for i, evidence := range source.PopulationPreservationEvidence {
 		if err := ValidatePopulationPreservationEvidence(evidence); err != nil {
 			return fmt.Errorf("semantic source node %q population-preservation evidence: %w", nodeID, err)
 		}
 		join := source.Joins[i]
-		if a := evidence.Admission; a != nil && len(a.HomeKey) > 0 && (len(source.Joins) != 1 || evidence.FromDataset != source.Root.Name || join.Temporal != nil) {
-			return serrors.Internal("scoped aggregate requires one ordinary join from its home dataset", map[string]any{"node": nodeID})
+		if home != nil {
+			if join.Temporal != nil {
+				return serrors.Internal("scoped aggregate requires ordinary relationship joins", map[string]any{"node": nodeID})
+			}
+			if evidence.Multiplicity == RelationshipMayFanout {
+				a := evidence.Admission // validated above
+				if a.Aggregation != home.Aggregation || a.InputColumn != home.InputColumn || !slices.Equal(a.HomeKey, home.HomeKey) {
+					return serrors.Internal("scoped aggregate fanout edges disagree on the home measure or key", map[string]any{"node": nodeID})
+				}
+			}
 		}
 		relationship := ""
 		if join.Relationship != nil {
