@@ -32,6 +32,8 @@ func BuildSQLPlan(plan *semanticplan.SemanticPlan, renderer renderer.Renderer) (
 	var physical *sqlplan.Plan
 	var err error
 	switch strategy {
+	case SemanticLoweringScopedAggregate:
+		physical, err = scopedAggregateSQLPlan(plan, expressionDialect)
 	case SemanticLoweringCompact:
 		physical, err = PlanOwnedCompactSQLPlan(plan, expressionDialect)
 	case SemanticLoweringComposed:

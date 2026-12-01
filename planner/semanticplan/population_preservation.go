@@ -38,8 +38,21 @@ const (
 )
 
 type FanoutAdmissionEvidence struct {
+	// HomeKey and InputColumn require a row-per-home-key-per-group boundary
+	// before evaluating the aggregate.
+	HomeKey              []string                        `json:"home_key,omitempty"`
+	InputColumn          string                          `json:"input_column,omitempty"`
 	Aggregation          string                          `json:"aggregation"`
 	DuplicateSensitivity expression.DuplicateSensitivity `json:"duplicate_sensitivity"`
+}
+
+func (a *FanoutAdmissionEvidence) Clone() *FanoutAdmissionEvidence {
+	if a == nil {
+		return nil
+	}
+	copy := *a
+	copy.HomeKey = append([]string(nil), a.HomeKey...)
+	return &copy
 }
 
 type PopulationPreservationObligationEvidence struct {
@@ -119,6 +132,12 @@ func ValidatePopulationPreservationEvidence(e PopulationPreservationEvidence) er
 			return serrors.Internal("non-fanout relationship carries fanout admission evidence", map[string]any{"relationship": e.Relationship})
 		}
 	case RelationshipMayFanout:
+		if a := e.Admission; a != nil && (len(a.HomeKey) != 0 || a.InputColumn != "") {
+			if len(a.HomeKey) == 0 || a.InputColumn == "" || a.DuplicateSensitivity != expression.DuplicateSensitive || (a.Aggregation != "SUM" && a.Aggregation != "COUNT") {
+				return serrors.Internal("invalid scoped aggregate row identity", nil)
+			}
+			break
+		}
 		if e.Admission == nil || e.Admission.Aggregation == "" || e.Admission.DuplicateSensitivity != expression.DuplicateInvariant || !e.Preserved() {
 			return serrors.Internal("fanout relationship lacks complete admission evidence", map[string]any{"relationship": e.Relationship})
 		}

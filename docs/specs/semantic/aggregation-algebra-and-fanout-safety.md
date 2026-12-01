@@ -97,6 +97,18 @@ policies are applied at their respective inputs. Ordinary joined-dimension
 queries retain the population-preservation rules above; the presence of an
 existence filter never weakens their fanout proof obligations.
 
+## Dataset-scoped AGG over a one-to-many join
+
+A migrated Ossie scoped SUM or COUNT can evaluate one ordinary inner join
+from its home dataset to a finer grain. The admission records the home
+primary key, aggregate function and home input column. Physical lowering
+applies relation policies and query predicates, groups the joined input by
+the requested dimensions, home primary key and measure inputs, then evaluates
+the aggregates over those rows. This preserves matched home-row identity
+within each output group. The general population-preservation obligations still
+describe the original join. See [Ossie compatibility](ossie-compatibility.md)
+for the supported query shapes.
+
 ## Attribution decomposition use
 
 Metric change attribution consumes these derived properties; it does not add a

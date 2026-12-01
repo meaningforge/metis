@@ -164,6 +164,9 @@ func validateSourcePopulationPreservationEvidence(nodeID string, source Semantic
 			return fmt.Errorf("semantic source node %q population-preservation evidence: %w", nodeID, err)
 		}
 		join := source.Joins[i]
+		if a := evidence.Admission; a != nil && len(a.HomeKey) > 0 && (len(source.Joins) != 1 || evidence.FromDataset != source.Root.Name || join.Temporal != nil) {
+			return serrors.Internal("scoped aggregate requires one ordinary join from its home dataset", map[string]any{"node": nodeID})
+		}
 		relationship := ""
 		if join.Relationship != nil {
 			relationship = join.Relationship.Name

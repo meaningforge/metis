@@ -6,6 +6,7 @@ import "github.com/meaningforge/metis/planner/semanticplan"
 type SemanticLoweringStrategy string
 
 const (
+	SemanticLoweringScopedAggregate     SemanticLoweringStrategy = "scoped_aggregate"
 	SemanticLoweringCompact             SemanticLoweringStrategy = "compact"
 	SemanticLoweringComposed            SemanticLoweringStrategy = "composed"
 	SemanticLoweringAdditiveAttribution SemanticLoweringStrategy = "additive_attribution"
@@ -17,6 +18,11 @@ const (
 func LoweringStrategyForPlan(plan *semanticplan.SemanticPlan) SemanticLoweringStrategy {
 	if plan == nil || len(plan.Nodes) == 0 {
 		return SemanticLoweringComposed
+	}
+	for _, node := range plan.Nodes {
+		if scopedAdmission(node) != nil {
+			return SemanticLoweringScopedAggregate
+		}
 	}
 	for _, node := range plan.Nodes {
 		switch node.(type) {

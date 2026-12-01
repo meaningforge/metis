@@ -1,0 +1,120 @@
+//go:build duckdb
+
+package duckdb_test
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	native "github.com/duckdb/duckdb-go/v2"
+	"github.com/meaningforge/metis/app/bootstrap"
+	service "github.com/meaningforge/metis/app/service/semantic"
+	"github.com/meaningforge/metis/app/tooling/compatibility"
+	"github.com/meaningforge/metis/execution/backend"
+	duckdbbackend "github.com/meaningforge/metis/execution/backend/duckdb"
+	"github.com/meaningforge/metis/query"
+	rendersql "github.com/meaningforge/metis/renderer/sql"
+	"github.com/meaningforge/metis/serrors"
+)
+
+func TestScopedAggregateOneToMany(t *testing.T) {
+	root := t.TempDir()
+	dbPath := filepath.Join(root, "sales.duckdb")
+	conn, err := native.NewConnector(dbPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := sql.OpenDB(conn)
+	_, err = db.Exec(`
+	CREATE TABLE orders(shop VARCHAR, order_id INTEGER, amount INTEGER, PRIMARY KEY(shop, order_id));
+	INSERT INTO orders VALUES ('A',1,100),('B',1,100),('A',2,NULL),('A',3,30),('A',4,100);
+	CREATE TABLE items(shop VARCHAR, order_id INTEGER, category VARCHAR);
+	INSERT INTO items VALUES ('A',1,'book'),('A',1,'book'),('A',1,'toy'),('B',1,'book'),('A',4,'book'),
+		('A',2,'toy'),('A',2,'toy'),('A',2,NULL),('A',2,NULL),('A',9,'orphan');`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("../../../app/tooling/compatibility/testdata/scoped_join.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := scopedRuntime(t, raw, dbPath)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name    string
+		group   bool
+		filters query.Predicate
+		want    [][]any
+	}{
+		{"by_category", true, nil, [][]any{{"book", json.Number("300"), json.Number("3")}, {"toy", json.Number("100"), json.Number("1")}, {nil, nil, json.Number("0")}}},
+		{"filtered", false, query.Predicate{query.Leaf("category", query.FilterIN, []string{"toy", "book"})}, [][]any{{json.Number("300"), json.Number("3")}}},
+		{"empty", false, query.Predicate{query.Leaf("category", query.FilterEQ, "missing")}, [][]any{{nil, json.Number("0")}}},
+		{"all_orders", false, nil, [][]any{{json.Number("330"), json.Number("4")}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := query.SemanticQuery{Project: "sales", Model: "sales", Metrics: []query.MetricRef{{Name: "total"}, {Name: "priced_count"}}, Filters: tc.filters}
+			if tc.group {
+				q.Dimensions = []query.DimensionRef{{Name: "category"}}
+				q.OrderBy = []query.OrderBy{{Field: "category", Direction: query.SortAsc}}
+			}
+			result, err := runtime.QueryMetrics.QueryMetrics(ctx, service.QueryMetricsRequest{Query: q})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(result.Rows, tc.want) {
+				t.Fatalf("rows = %#v, want %#v", result.Rows, tc.want)
+			}
+		})
+	}
+	q := query.SemanticQuery{Project: "sales", Model: "sales", Metrics: []query.MetricRef{{Name: "total"}}, Dimensions: []query.DimensionRef{{Name: "category"}}}
+	for _, dialect := range []rendersql.SQLDialect{"DUCKDB", "CLICKHOUSE", "DORIS"} {
+		if _, err := runtime.Compile.Compile(ctx, service.CompileRequest{Query: q, Dialect: dialect}); err != nil {
+			t.Fatalf("%s compile: %v", dialect, err)
+		}
+	}
+	t.Run("missing_home_primary_key", func(t *testing.T) {
+		noKey := bytes.Replace(raw, []byte(`"primary_key": ["shop", "order_id"]`), []byte(`"unique_keys": [["shop", "order_id"]]`), 1)
+		other := scopedRuntime(t, noKey, dbPath)
+		_, err := other.Compile.Compile(ctx, service.CompileRequest{Query: q, Dialect: "DUCKDB"})
+		var apiErr *serrors.Error
+		if !errors.As(err, &apiErr) || apiErr.Code != serrors.ErrUnsupportedRelationshipFanout {
+			t.Fatalf("expected fanout rejection, got %v", err)
+		}
+	})
+
+}
+
+func scopedRuntime(t *testing.T, raw []byte, dbPath string) *bootstrap.Runtime {
+	t.Helper()
+	root := t.TempDir()
+	model, err := compatibility.MigrateSimple(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeRuntimeFile(t, filepath.Join(root, "model.json"), model)
+	writeRuntimeFile(t, filepath.Join(root, "project.yaml"), []byte("semantic_sources:\n  model:\n    path: ./model.json\n"))
+	writeRuntimeFile(t, filepath.Join(root, "datasources.yaml"), []byte(fmt.Sprintf("warehouse:\n  type: duckdb\n  config:\n    path: %q\n  policy:\n    query_timeout: 30s\n    max_rows: 1000\n    max_bytes: 8388608\n    max_concurrency: 1\n", dbPath)))
+	writeRuntimeFile(t, filepath.Join(root, "metis.yaml"), []byte("version: 1\nprojects:\n  sales:\n    path: ./project.yaml\n    data_source: warehouse\ndata_sources:\n  path: ./datasources.yaml\n"))
+	backends, err := backend.NewBackendRegistry(duckdbbackend.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime, err := bootstrap.LoadRuntime(filepath.Join(root, "metis.yaml"), bootstrap.WithBackendRegistry(backends), bootstrap.WithLocalAllAccessProjectAuthorization())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	t.Cleanup(func() { _ = runtime.Execution.Close(ctx) })
+	return runtime
+}

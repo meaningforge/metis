@@ -47,7 +47,7 @@ subset through the adapter:
   primary or unique key on the target. An explicit ManyToOne value is
   represented by the default on re-export.
 
-For a single ordinary table with no relationships, a dataset can also define
+One home dataset in a model of ordinary tables can also define
 `SUM(field)` and `COUNT(field)` over identity-bound fields. A model-level
 metric may consist of a direct `AGG(dataset.metric)` reference with the same
 declared output type (or both types omitted). For example, migrating
@@ -61,6 +61,22 @@ recording the dataset, scoped names and AGG references. Keep this metadata
 with the model to restore the original scope on export. The executable 0.2
 metrics are independently editable. Re-export rejects a missing scoped metric
 or an alias whose aggregate or datatype has diverged from its target.
+
+For a scoped model, the bridge accepts an explicit `OneToMany` relationship
+with a declared unique key on the one side. It reverses the column pairs for
+the 0.2 relationship and restores their direction and cardinality on export.
+The [orders and items fixture](../../../app/tooling/compatibility/testdata/scoped_join.json)
+uses a composite order primary key. When a query groups or filters orders by
+items, Métis applies the inner join and filters, groups by the full order key and
+requested dimensions, then evaluates each scoped SUM or COUNT. Two equal-priced
+orders both contribute. An order in two categories contributes once to each.
+A total with a detail filter evaluates orders once across all matching items.
+
+Fanout lowering covers one relationship, a declared home primary key, and
+direct scoped measures sharing a scan. Queries requiring multiple fanout joins,
+different home grains or composed metric evaluation are outside this subset.
+This implements the row identity rule from the upstream relational interface
+within Métis semantic queries. See [Ossie relational semantics, sections 8–9](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/core-spec/relational_semantics.md).
 
 The adapter checks both documents and rejects unhandled vendor extensions,
 measure relations referenced with `AGG(source.measure)`, other cardinalities,

@@ -13,14 +13,7 @@ import (
 
 // The 0.2 runtime exposes model-level metrics. Keep only the scope and AGG
 // edges that cannot be inferred from their executable aggregate expressions.
-const scopeKind = "ossie_metric_scope_v1"
-
-type metricScopes struct {
-	Kind    string            `json:"kind"`
-	Dataset string            `json:"dataset"`
-	Locals  []string          `json:"locals"`
-	Refs    map[string]string `json:"refs,omitempty"`
-}
+type metricScopes ossie.MetricScopes
 
 var localAggregate = regexp.MustCompile(`^(SUM|COUNT)\(([a-z_][a-z0-9_]*)\)$`)
 var metricRef = regexp.MustCompile(`^AGG\(([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\)$`)
@@ -34,31 +27,21 @@ func portableSQL(metric map[string]any) string {
 	return sql
 }
 
-func scopeTable(model map[string]any) (map[string]any, error) {
-	ds := rows(model, "datasets")
-	if len(ds) != 1 || len(rows(model, "relationships")) != 0 {
-		return nil, fmt.Errorf("scoped metric migration requires one base table without relationships")
-	}
-	return ds[0], nil
-}
-
 func flattenDatasetMetrics(model map[string]any) (*metricScopes, error) {
-	var scoped bool
-	for _, ds := range rows(model, "datasets") {
-		if _, ok := ds["metrics"]; ok {
-			scoped = true
-			break
+	var ds map[string]any
+	for _, candidate := range rows(model, "datasets") {
+		if _, ok := candidate["metrics"]; ok {
+			if ds != nil {
+				return nil, fmt.Errorf("scoped metrics on multiple home datasets require explicit review")
+			}
+			ds = candidate
 		}
 	}
-	if !scoped {
+	if ds == nil {
 		return nil, nil
 	}
-	ds, err := scopeTable(model)
-	if err != nil {
-		return nil, err
-	}
 	dataset := ds["name"].(string)
-	meta := &metricScopes{Kind: scopeKind, Dataset: dataset, Refs: map[string]string{}}
+	meta := &metricScopes{Kind: ossie.MetricScopeKind, Dataset: dataset, Refs: map[string]string{}}
 	taken := map[string]bool{}
 	for _, f := range rows(ds, "fields") {
 		taken[f["name"].(string)] = true
@@ -124,7 +107,7 @@ func takeScopeExtension(model map[string]any) (*metricScopes, error) {
 	var meta metricScopes
 	dec := json.NewDecoder(strings.NewReader(data))
 	dec.DisallowUnknownFields()
-	if !json.Valid([]byte(data)) || dec.Decode(&meta) != nil || meta.Kind != scopeKind {
+	if !json.Valid([]byte(data)) || dec.Decode(&meta) != nil || meta.Kind != ossie.MetricScopeKind {
 		return nil, nil
 	}
 	if !identifier.MatchString(meta.Dataset) || len(meta.Locals) == 0 {
@@ -135,12 +118,32 @@ func takeScopeExtension(model map[string]any) (*metricScopes, error) {
 }
 
 func (s metricScopes) restore(model map[string]any) error {
-	ds, err := scopeTable(model)
-	if err != nil {
-		return err
+	var ds map[string]any
+	for _, candidate := range rows(model, "datasets") {
+		if candidate["name"] == s.Dataset {
+			ds = candidate
+			break
+		}
 	}
-	if ds["name"] != s.Dataset {
+	if ds == nil {
 		return fmt.Errorf("metric scope dataset changed")
+	}
+	for _, name := range s.ReversedRelationships {
+		var found bool
+		for _, rel := range rows(model, "relationships") {
+			if rel["name"] == name {
+				if rel["cardinality"] != nil {
+					return fmt.Errorf("duplicate reversed relationship %s", name)
+				}
+				reverseRelationship(rel)
+				rel["cardinality"] = "OneToMany"
+				found = true
+				break
+			}
+		}
+		if !found {
+			return fmt.Errorf("missing reversed relationship %s", name)
+		}
 	}
 	byName := map[string]map[string]any{}
 	for _, m := range rows(model, "metrics") {

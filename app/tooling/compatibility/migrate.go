@@ -89,6 +89,15 @@ func MigrateSimple(raw []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !forward && scopes != nil {
+		for _, rel := range rows(obj, "relationships") {
+			if rel["cardinality"] == "OneToMany" {
+				reverseRelationship(rel)
+				scopes.ReversedRelationships = append(scopes.ReversedRelationships, rel["name"].(string))
+				delete(rel, "cardinality")
+			}
+		}
+	}
 	if err := translateModel(obj, forward); err != nil {
 		return nil, err
 	}
@@ -230,6 +239,11 @@ func translateTable(ds map[string]any, forward bool) (tableShape, error) {
 		}
 	}
 	return t, nil
+}
+
+func reverseRelationship(rel map[string]any) {
+	rel["from"], rel["to"] = rel["to"], rel["from"]
+	rel["from_columns"], rel["to_columns"] = rel["to_columns"], rel["from_columns"]
 }
 
 func translateModel(obj map[string]any, forward bool) error {
