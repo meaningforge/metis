@@ -83,6 +83,59 @@ func TestScopedAggregateOneToMany(t *testing.T) {
 			t.Fatalf("%s compile: %v", dialect, err)
 		}
 	}
+	t.Run("both_sides", func(t *testing.T) {
+		q := query.SemanticQuery{Project: "sales", Model: "sales", Metrics: []query.MetricRef{{Name: "total"}, {Name: "priced_count"}, {Name: "item_count"}}}
+		three := json.Number("3")
+		zero := json.Number("0")
+		for _, tc := range []struct {
+			name    string
+			group   bool
+			filters query.Predicate
+			want    [][]any
+		}{
+			{"category", true, nil, [][]any{
+				{"book", json.Number("300"), three, json.Number("4")},
+				{"orphan", nil, zero, json.Number("1")},
+				{"toy", json.Number("100"), json.Number("1"), three},
+				{nil, nil, zero, json.Number("2")},
+			}},
+			{"total", false, nil, [][]any{{json.Number("330"), json.Number("4"), json.Number("10")}}},
+			{"filtered_total", false, query.Predicate{query.Leaf("category", query.FilterEQ, "book")}, [][]any{{json.Number("300"), three, json.Number("4")}}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				request := q
+				request.Filters = tc.filters
+				if tc.group {
+					request.Dimensions = []query.DimensionRef{{Name: "category"}}
+					request.OrderBy = []query.OrderBy{{Field: "category", Direction: query.SortAsc}}
+				}
+				for _, dialect := range []rendersql.SQLDialect{"CLICKHOUSE", "DORIS"} {
+					if _, err := runtime.Compile.Compile(ctx, service.CompileRequest{Query: request, Dialect: dialect}); err != nil {
+						t.Fatalf("%s compile: %v", dialect, err)
+					}
+				}
+				result, err := runtime.QueryMetrics.QueryMetrics(ctx, service.QueryMetricsRequest{Query: request})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(result.Rows, tc.want) {
+					t.Fatalf("rows = %#v, want %#v", result.Rows, tc.want)
+				}
+			})
+		}
+	})
+	t.Run("count_star_includes_null_amount", func(t *testing.T) {
+		model := bytes.Replace(raw, []byte("COUNT(amount)"), []byte("COUNT(*)"), 1)
+		rt := scopedRuntime(t, model, dbPath)
+		request := query.SemanticQuery{Project: "sales", Model: "sales", Metrics: []query.MetricRef{{Name: "priced_count"}, {Name: "item_count"}}, Filters: query.Predicate{query.Leaf("category", query.FilterEQ, "toy")}}
+		result, err := rt.QueryMetrics.QueryMetrics(ctx, service.QueryMetricsRequest{Query: request})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := [][]any{{json.Number("2"), json.Number("3")}}; !reflect.DeepEqual(result.Rows, want) {
+			t.Fatalf("got %#v, want %#v", result.Rows, want)
+		}
+	})
 	t.Run("missing_home_primary_key", func(t *testing.T) {
 		noKey := bytes.Replace(raw, []byte(`"primary_key": ["shop", "order_id"]`), []byte(`"unique_keys": [["shop", "order_id"]]`), 1)
 		other := scopedRuntime(t, noKey, dbPath)

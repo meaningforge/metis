@@ -133,3 +133,5 @@ func quoteSource(source string) string {
 func quoteIdentifier(identifier string) string {
 	return "`" + strings.ReplaceAll(identifier, "`", "``") + "`"
 }
+
+func (Renderer) RenderNullSafeEqual(left, right string) string { return left + " <=> " + right }

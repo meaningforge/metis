@@ -160,6 +160,7 @@ func TestScopedMetricMigration(t *testing.T) {
 
 func TestScopedOneToManyRoundTrip(t *testing.T) {
 	raw := fixture(t, "testdata/scoped_join.json")
+	raw = bytes.Replace(raw, []byte("COUNT(amount)"), []byte("COUNT(*)"), 1)
 	runtime, err := MigrateSimple(raw)
 	if err != nil {
 		t.Fatal(err)

@@ -47,8 +47,10 @@ subset through the adapter:
   primary or unique key on the target. An explicit ManyToOne value is
   represented by the default on re-export.
 
-One home dataset in a model of ordinary tables can also define
-`SUM(field)` and `COUNT(field)` over identity-bound fields. A model-level
+Each home dataset in a model of ordinary tables can define
+`SUM(field)` and `COUNT(field)` over identity-bound fields. A scoped `COUNT(*)`
+uses one non-null home primary-key column in 0.2 and restores the original
+row-count expression on export. A model-level
 metric may consist of a direct `AGG(dataset.metric)` reference with the same
 declared output type (or both types omitted). For example, migrating
 [the scoped sales fixture](../../../app/tooling/compatibility/testdata/scoped.json)
@@ -56,8 +58,8 @@ makes the dataset's `orders.revenue` available as `orders__revenue` in 0.2.
 The model's `total` retains its name and computes that sum at the requested
 grouping. A name collision stops migration.
 
-The generated 0.2 model carries a METIS `ossie_metric_scope_v1` extension
-recording the dataset, scoped names and AGG references. Keep this metadata
+The generated 0.2 model carries one METIS `ossie_metric_scope_v1` extension
+per declaring dataset, recording its scoped names and AGG references. Keep this metadata
 with the model to restore the original scope on export. The executable 0.2
 metrics are independently editable. Re-export rejects a missing scoped metric
 or an alias whose aggregate or datatype has diverged from its target.
@@ -72,9 +74,18 @@ requested dimensions, then evaluates each scoped SUM or COUNT. Two equal-priced
 orders both contribute. An order in two categories contributes once to each.
 A total with a detail filter evaluates orders once across all matching items.
 
-Fanout lowering covers one relationship, a declared home primary key, and
-direct scoped measures sharing a scan. Queries requiring multiple fanout joins,
-different home grains or composed metric evaluation are outside this subset.
+One query can also request measures from both sides. Each home dataset is
+aggregated independently at the query grain. The engine aligns the branches by
+all grouping keys, including NULL keys, retaining groups present on either side.
+For a category represented only by unmatched items, the order count is zero,
+the order sum is NULL, and the item count includes those items. Ungrouped
+totals are computed directly at each home grain.
+
+Fanout lowering covers a single ordinary join per scan with a primary key
+on each home that needs deduplication. Two-home alignment supports direct
+SUM and COUNT measures at a common output grain. Multiple fanout joins per
+scan, post-aggregation filters and advanced metric compositions with fanout
+remain outside this subset.
 This implements the row identity rule from the upstream relational interface
 within Métis semantic queries. See [Ossie relational semantics, sections 8–9](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/core-spec/relational_semantics.md).
 
