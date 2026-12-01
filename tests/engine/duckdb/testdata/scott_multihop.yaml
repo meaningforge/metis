@@ -14,12 +14,17 @@ datasets:
     unique_keys: [[ename]]
     fields:
       - {name: empno, datatype: Integer, expression: {sql: empno}}
-      - {name: deptno, datatype: Integer, expression: {sql: deptno}}
+      - {name: deptno, datatype: Integer, dimension: {}, expression: {sql: deptno}}
+      - {name: comm, datatype: Decimal, expression: {sql: comm}}
       - {name: job, datatype: String, dimension: {}, expression: {sql: job}}
       - {name: ename, datatype: String, dimension: {}, expression: {sql: ename}}
       - {name: sal, datatype: Decimal, expression: {sql: sal}}
     metrics:
       - {name: emp_count, datatype: Integer, expression: {sql: COUNT(*)}}
+      - {name: avg_sal, datatype: Float, expression: {sql: AVG(CAST(sal AS DOUBLE))}}
+      - {name: avg_comm, datatype: Float, expression: {sql: AVG(CAST(comm AS DOUBLE))}}
+      - {name: sum_comm, datatype: Decimal, expression: {sql: SUM(comm)}}
+      - {name: comm_count, datatype: Integer, expression: {sql: COUNT(comm)}}
       - {name: sum_sal, datatype: Decimal, expression: {sql: SUM(sal)}}
   - name: salgrade
     source: scott.salgrade
@@ -57,6 +62,10 @@ metrics:
   - {name: grades, datatype: Integer, expression: {sql: AGG(salgrade.grade_count)}}
   - {name: departments, datatype: Integer, expression: {sql: AGG(dept.dept_count)}}
   - {name: employees, datatype: Integer, expression: {sql: AGG(emp.emp_count)}}
+  - {name: average_salary, datatype: Float, expression: {sql: AGG(emp.avg_sal)}}
+  - {name: average_commission, datatype: Float, expression: {sql: AGG(emp.avg_comm)}}
+  - {name: commission, datatype: Decimal, expression: {sql: AGG(emp.sum_comm)}}
+  - {name: commissioned, datatype: Integer, expression: {sql: AGG(emp.comm_count)}}
   - {name: salary, datatype: Decimal, expression: {sql: AGG(emp.sum_sal)}}
   - {name: bonuses, datatype: Integer, expression: {sql: AGG(bonus.bonus_count)}}
   - {name: bonus_amount, datatype: Decimal, expression: {sql: AGG(bonus.sum_bonus)}}

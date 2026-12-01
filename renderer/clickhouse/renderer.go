@@ -68,6 +68,11 @@ func (d Renderer) StatementSuffix() string {
 	return ""
 }
 
+// avgOrNull returns SQL NULL for empty and all-NULL inputs.
+func (Renderer) RenderFloatAverage(column string) string {
+	return "avgOrNull(toFloat64(" + column + "))"
+}
+
 // RenderCast preserves NULL and turns non-finite Float intermediates into NULL
 // at the exact Decimal boundary. ClickHouse's ordinary CAST drops Nullable by
 // default and rejects NaN/Inf, while Metis Decimal outputs require a bounded,

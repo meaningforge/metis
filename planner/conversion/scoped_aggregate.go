@@ -87,7 +87,12 @@ func scopedHomeBlocks(shape sqlQueryShape, nodes []semanticplan.SemanticPlanNode
 		name := fmt.Sprintf("v%d", i)
 		rows.GroupBy = append(rows.GroupBy, input)
 		rows.Projections = append(rows.Projections, sqlplan.Projection{Expr: input, Alias: name})
-		outputs[node.NodeBase().ID] = sqlplan.FunctionCallExpr{Name: a.Aggregation, Args: []sqlplan.Expr{sqlplan.ColumnRef{Table: alias, Name: name}}}
+		column := sqlplan.ColumnRef{Table: alias, Name: name}
+		if a.Aggregation == "AVG" {
+			outputs[node.NodeBase().ID] = sqlplan.FloatAverageExpr{Column: column}
+		} else {
+			outputs[node.NodeBase().ID] = sqlplan.FunctionCallExpr{Name: a.Aggregation, Args: []sqlplan.Expr{column}}
+		}
 	}
 	return []sqlplan.QueryBlock{rows, outer}, outputs, nil
 }

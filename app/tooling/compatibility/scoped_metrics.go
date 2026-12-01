@@ -15,7 +15,6 @@ import (
 // edges that cannot be inferred from their executable aggregate expressions.
 type metricScopes ossie.MetricScopes
 
-var localAggregate = regexp.MustCompile(`^(SUM|COUNT)\(([a-z_][a-z0-9_]*)\)$`)
 var metricRef = regexp.MustCompile(`^AGG\(([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\)$`)
 
 func portableSQL(metric map[string]any) string {
@@ -82,12 +81,12 @@ func flattenHomeMetrics(model, ds map[string]any) (*metricScopes, error) {
 			meta.CountRows[name] = column
 			sql = "COUNT(" + column + ")"
 		}
-		match := localAggregate.FindStringSubmatch(sql)
-		if match == nil {
+		agg, ok := ossie.ParseColumnAggregate(sql)
+		if !ok || agg.Dataset != "" {
 			return nil, fmt.Errorf("unsupported scoped aggregate %s.%s", dataset, name)
 		}
 		m["name"] = target
-		m["expression"] = map[string]any{"sql": match[1] + "(" + dataset + "." + match[2] + ")"}
+		m["expression"] = map[string]any{"sql": agg.SQL(dataset)}
 		locals[name] = m
 		meta.Locals = append(meta.Locals, name)
 	}
@@ -196,18 +195,18 @@ func (s metricScopes) restore(model map[string]any) error {
 		}
 		used[name] = true
 		sql := portableSQL(m)
-		agg := aggregate.FindStringSubmatch(sql)
-		if agg == nil || agg[2] != s.Dataset {
+		agg, ok := ossie.ParseColumnAggregate(sql)
+		if !ok || agg.Dataset != s.Dataset {
 			return fmt.Errorf("invalid runtime aggregate for %s", runtimeName)
 		}
 		scopedNames[runtimeName] = true
 		locals[name] = m
 		restored := maps.Clone(m)
 		restored["name"] = name
-		localSQL := agg[1] + "(" + agg[3] + ")"
+		localSQL := agg.SQL("")
 		if column, ok := s.CountRows[name]; ok {
 			key, _ := ds["primary_key"].([]any)
-			if agg[1] != "COUNT" || agg[3] != column || !slices.Contains(key, any(column)) {
+			if agg.Function != "COUNT" || agg.Column != column || !slices.Contains(key, any(column)) {
 				return fmt.Errorf("row-count metric %s diverged from its home primary key", runtimeName)
 			}
 			localSQL = "COUNT(*)"

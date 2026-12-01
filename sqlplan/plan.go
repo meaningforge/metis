@@ -128,6 +128,12 @@ func (ColumnRef) sqlPlanExpr() {}
 // NullSafeEqual treats two NULL grouping keys as belonging to the same group.
 const NullSafeEqual = "IS NOT DISTINCT FROM"
 
+// FloatAverageExpr averages the non-NULL inputs as doubles and returns NULL
+// when no non-NULL inputs contribute.
+type FloatAverageExpr struct{ Column ColumnRef }
+
+func (FloatAverageExpr) sqlPlanExpr() {}
+
 // BetweenColumnsExpr is an inclusive range comparison between physical columns.
 type BetweenColumnsExpr struct{ Value, Lower, Upper ColumnRef }
 

@@ -143,7 +143,7 @@ func ValidatePopulationPreservationEvidence(e PopulationPreservationEvidence) er
 		}
 	case RelationshipMayFanout:
 		if a := e.Admission; a != nil && (len(a.HomeKey) != 0 || a.InputColumn != "") {
-			if len(a.HomeKey) == 0 || a.InputColumn == "" || a.DuplicateSensitivity != expression.DuplicateSensitive || (a.Aggregation != "SUM" && a.Aggregation != "COUNT") {
+			if len(a.HomeKey) == 0 || a.InputColumn == "" || a.DuplicateSensitivity != expression.DuplicateSensitive || (a.Aggregation != "SUM" && a.Aggregation != "COUNT" && a.Aggregation != "AVG") {
 				return serrors.Internal("invalid scoped aggregate row identity", nil)
 			}
 			break

@@ -387,6 +387,15 @@ func RenderExpression(behavior Behavior, expr sqlplan.Expr) (string, error) {
 			return behavior.QuoteIdentifier(e.Name), nil
 		}
 		return behavior.QuoteIdentifier(e.Table) + "." + behavior.QuoteIdentifier(e.Name), nil
+	case sqlplan.FloatAverageExpr:
+		col, err := RenderExpression(behavior, e.Column)
+		if err != nil {
+			return "", err
+		}
+		if d, ok := behavior.(interface{ RenderFloatAverage(string) string }); ok {
+			return d.RenderFloatAverage(col), nil
+		}
+		return "AVG(CAST(" + col + " AS DOUBLE))", nil
 	case sqlplan.BetweenColumnsExpr:
 		var cols []string
 		for _, col := range []sqlplan.ColumnRef{e.Value, e.Lower, e.Upper} {

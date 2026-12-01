@@ -42,13 +42,13 @@ subset through the adapter:
 - One semantic model containing ordinary named tables with lowercase SQL identifiers.
 - Fields reading a single physical column. Grouping fields may use an alias.
   Key and metric input fields must use the identical field and column name.
-- Model-level `COUNT(dataset.field)` and numeric `SUM(dataset.field)`.
+- Model-level `COUNT(dataset.field)`, numeric `SUM(dataset.field)` and floating-point `AVG(CAST(dataset.field AS DOUBLE))`.
 - Many-to-one relationships on aligned field lists with a declared matching
   primary or unique key on the target. An explicit ManyToOne value is
   represented by the default on re-export.
 
 Each home dataset in a model of ordinary tables can define
-`SUM(field)` and `COUNT(field)` over identity-bound fields. A scoped `COUNT(*)`
+`SUM(field)`, `COUNT(field)` and `AVG(CAST(field AS DOUBLE))` over identity-bound fields. The average accepts a numeric input and has type `Float` when an output type is declared. A scoped `COUNT(*)`
 uses one non-null home primary-key column in 0.2 and restores the original
 row-count expression on export. A model-level
 metric may consist of a direct `AGG(dataset.metric)` reference with the same
@@ -84,7 +84,7 @@ totals are computed directly at each home grain.
 A measure can follow multiple ordinary relationships, including consecutive
 one-to-many joins. Each home that fans out needs a declared primary key.
 After all joins and filters for that home, one row per complete home key and
-output group contributes to its SUM or COUNT. For example, in the
+output group contributes to its SUM, COUNT or floating-point AVG. For example, in the
 [three-table fixture](../../../tests/engine/duckdb/testdata/scoped_chain.yaml),
 five red shipments belong to four items and three orders. A filter matching
 both red and blue shipments includes an order spanning those bands once in the
@@ -92,7 +92,7 @@ ungrouped total.
 
 A query filter on a scoped measure runs after aggregation at the requested
 grain. For measures from different tables, the filter uses the aligned values:
-an absent COUNT contributes zero and an absent SUM is NULL. A measure used
+an absent COUNT contributes zero, and an absent SUM or AVG is NULL. A measure used
 only for filtering can be omitted from the result columns. Ordering and limit
 apply to the surviving groups. Advanced metric compositions with fanout remain
 outside this subset.
@@ -115,7 +115,11 @@ With `OSSIE_GIT_DIR` pointing to an Apache Ossie Git object database containing
 the pinned 0.3 revision, run
 `CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run 'TestOssieMultihopReference|TestSalaryRangeScopedAggregates|TestScopedAggregateAcrossTwoFanouts' -count=1`.
 The upstream comparison executes the Métis query and the pinned reference SQL
-on the same SCOTT data, checking every row and its multiplicity. B07 joins the SCOTT base tables directly with
+on the same SCOTT data, checking every row and its multiplicity.
+[A06](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/a06_nulls_follow_aggregate.ost)
+counts a zero commission in the average and excludes NULL commissions.
+[A07](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/a07_empty_input_set.ost)
+returns one row with zero employees, NULL payroll and NULL average salary for an empty department. B07 joins the SCOTT base tables directly with
 `emp.sal BETWEEN salgrade.losal AND salgrade.hisal`. B08b restricts the result
 to bonus recipients and aligns the separate pet count by employee. In
 [B20](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b20_having_on_one_side_measure.ost),

@@ -222,3 +222,21 @@ func TestRangeRelationshipMigration(t *testing.T) {
 		})
 	}
 }
+
+func TestFloatingAverageRejectsInvalidInputs(t *testing.T) {
+	raw := fixture(t, "../../../tests/engine/duckdb/testdata/scott_multihop.yaml")
+	for _, tc := range []struct{ before, after string }{
+		{"AVG(CAST(sal AS DOUBLE))", "AVG(CAST(ename AS DOUBLE))"},
+		{"AVG(CAST(sal AS DOUBLE))", "AVG(CAST(missing AS DOUBLE))"},
+		{"AVG(CAST(sal AS DOUBLE))", "AVG(CAST(sal AS INTEGER))"},
+		{"AVG(CAST(sal AS DOUBLE))", "AVG(CAST(emp.sal AS DOUBLE))"},
+		{"datatype: Float", "datatype: Integer"},
+	} {
+		t.Run(tc.after, func(t *testing.T) {
+			changed := bytes.ReplaceAll(raw, []byte(tc.before), []byte(tc.after))
+			if _, err := MigrateSimple(changed); err == nil {
+				t.Fatalf("accepted %s", tc.after)
+			}
+		})
+	}
+}

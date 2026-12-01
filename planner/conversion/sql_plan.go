@@ -299,6 +299,11 @@ func rawSQLPlanExpression(resolved expression.ResolvedExpression, name string, e
 	if !ok {
 		return nil, &serrors.Error{Code: serrors.ErrInternalInvariant, Message: "resolved expression is incompatible with SQLPlan expressionDialect", Details: map[string]any{"field": name, "expression_dialect": resolved.SourceDialect, "target_dialect": expressionDialect}}
 	}
+	if dialect == sqlplan.ANSISQLExpressionDialect && strings.HasPrefix(resolved.Source, "AVG(CAST(") {
+		if agg, ok := ossie.ParseColumnAggregate(resolved.Source); ok && agg.Dataset != "" {
+			return sqlplan.FloatAverageExpr{Column: sqlplan.ColumnRef{Table: agg.Dataset, Name: agg.Column}}, nil
+		}
+	}
 	return sqlplan.OpaqueExpr{SQL: resolved.Source, Dialect: dialect}, nil
 }
 
