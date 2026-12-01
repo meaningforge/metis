@@ -29,14 +29,18 @@ func multipleScopedHomes(nodes []semanticplan.SemanticPlanNode) bool {
 // Evaluate each home scan at the requested grain before aligning its measures.
 // FULL JOIN retains groups present in either population. A missing COUNT branch
 // contributes zero and a missing SUM branch contributes NULL.
-func multiHomeSQLPlan(plan *semanticplan.SemanticPlan, dialect string) (*sqlplan.Plan, error) {
-	if plan.DenseCalendar != nil || plan.CustomDenseCalendar != nil || len(plan.Output.Predicates) > 0 || len(plan.RelationshipExistence) > 0 {
+func scopedHomeOutputSQLPlan(plan *semanticplan.SemanticPlan, dialect string) (*sqlplan.Plan, error) {
+	if plan.DenseCalendar != nil || plan.CustomDenseCalendar != nil || len(plan.RelationshipExistence) > 0 {
 		return nil, scopedShapeError()
 	}
 	var homes []string
 	nodesByHome := map[string][]semanticplan.SemanticPlanNode{}
 	scans := map[string]string{}
 	for _, node := range plan.Nodes {
+		source, ok := node.(semanticplan.SourceAggregateNode)
+		if !ok || source.Source.ScopedAggregation == "" {
+			return nil, scopedShapeError()
+		}
 		work, err := semanticplan.SourceScanWorkOfNode(node)
 		if err != nil {
 			return nil, err
@@ -110,6 +114,17 @@ func multiHomeSQLPlan(plan *semanticplan.SemanticPlan, dialect string) (*sqlplan
 	}
 	for _, group := range plan.Groups {
 		outputs[group.Name] = coalescedSQLPlanColumn(relations, group.Name)
+	}
+	// The same expression drives projection, sorting and filtering. In
+	// particular, a missing COUNT branch has value zero after alignment.
+	for _, predicate := range plan.Output.Predicates {
+		left, ok := outputs[predicate.Name]
+		if !ok {
+			return nil, scopedShapeError()
+		}
+		if err := appendPostEvaluationPredicate(&root, predicate, left); err != nil {
+			return nil, err
+		}
 	}
 	if err := setScopedOutput(&root, plan.Output, outputs); err != nil {
 		return nil, err

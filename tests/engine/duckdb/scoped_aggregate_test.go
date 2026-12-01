@@ -124,6 +124,36 @@ func TestScopedAggregateOneToMany(t *testing.T) {
 			})
 		}
 	})
+	t.Run("metric_filters_after_aggregation", func(t *testing.T) {
+		one := 1
+		for _, tc := range []struct {
+			name    string
+			metric  string
+			filters query.Predicate
+			order   []query.OrderBy
+			limit   *int
+			want    [][]any
+		}{
+			{"hidden_same_home", "total", query.Predicate{query.Leaf("priced_count", query.FilterBetween, []string{"2", "3"})}, nil, nil,
+				[][]any{{"book", json.Number("300")}}},
+			{"missing_home_count_is_zero", "item_count", query.Predicate{query.Leaf("priced_count", query.FilterLTE, "0")}, []query.OrderBy{{Field: "category", Direction: query.SortAsc}}, nil,
+				[][]any{{"orphan", json.Number("1")}, {nil, json.Number("2")}}},
+			{"missing_home_sum_is_null_before_limit", "item_count", query.Predicate{query.Leaf("total", query.FilterGTE, "0")}, []query.OrderBy{{Field: "item_count", Direction: query.SortAsc}}, &one,
+				[][]any{{"toy", json.Number("3")}}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				request := query.SemanticQuery{Project: "sales", Model: "sales", Metrics: []query.MetricRef{{Name: tc.metric}},
+					Dimensions: []query.DimensionRef{{Name: "category"}}, Filters: tc.filters, OrderBy: tc.order, Limit: tc.limit}
+				result, err := runtime.QueryMetrics.QueryMetrics(ctx, service.QueryMetricsRequest{Query: request})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(result.Rows, tc.want) {
+					t.Fatalf("rows = %#v, want %#v", result.Rows, tc.want)
+				}
+			})
+		}
+	})
 	t.Run("count_star_includes_null_amount", func(t *testing.T) {
 		model := bytes.Replace(raw, []byte("COUNT(amount)"), []byte("COUNT(*)"), 1)
 		rt := scopedRuntime(t, model, dbPath)

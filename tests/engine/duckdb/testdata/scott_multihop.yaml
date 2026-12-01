@@ -15,6 +15,7 @@ datasets:
     fields:
       - {name: empno, datatype: Integer, expression: {sql: empno}}
       - {name: deptno, datatype: Integer, expression: {sql: deptno}}
+      - {name: job, datatype: String, dimension: {}, expression: {sql: job}}
       - {name: ename, datatype: String, dimension: {}, expression: {sql: ename}}
       - {name: sal, datatype: Decimal, expression: {sql: sal}}
     metrics:

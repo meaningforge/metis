@@ -27,19 +27,26 @@ func ApplyPostEvaluationPredicatesToSQLPlan(physical *sqlplan.Plan, semantic *se
 		outputRelations = append(outputRelations, join.Relation.Alias)
 	}
 	for _, predicate := range predicates {
-		values, err := predicateValues(predicate.Filter.Operator, predicate.Filter.Value)
-		if err != nil {
-			return &serrors.Error{Code: serrors.ErrInvalidFilterValue, Message: "invalid post-evaluation predicate value", Details: map[string]any{"field": predicate.Name, "cause": err.Error()}}
-		}
 		left := coalescedSQLPlanColumn(outputRelations, predicate.Name)
 		if relation, ok := metricRelations[predicate.Name]; ok {
 			left = sqlplan.ColumnRef{Table: relation, Name: predicate.Name}
 		}
-		root.Predicates = append(root.Predicates, sqlplan.Predicate{Left: left, Operator: predicate.Filter.Operator, Values: values})
+		if err := appendPostEvaluationPredicate(root, predicate, left); err != nil {
+			return err
+		}
 	}
 	if err := sqlplan.Validate(physical); err != nil {
 		return serrors.Internal("post-evaluation predicate rewrite produced an invalid SQLPlan", map[string]any{"cause": err.Error()})
 	}
+	return nil
+}
+
+func appendPostEvaluationPredicate(root *sqlplan.QueryBlock, predicate semanticplan.PostEvaluationPredicate, left sqlplan.Expr) error {
+	values, err := predicateValues(predicate.Filter.Operator, predicate.Filter.Value)
+	if err != nil {
+		return &serrors.Error{Code: serrors.ErrInvalidFilterValue, Message: "invalid post-evaluation predicate value", Details: map[string]any{"field": predicate.Name, "cause": err.Error()}}
+	}
+	root.Predicates = append(root.Predicates, sqlplan.Predicate{Left: left, Operator: predicate.Filter.Operator, Values: values})
 	return nil
 }
 
