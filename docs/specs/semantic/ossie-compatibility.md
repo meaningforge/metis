@@ -47,8 +47,23 @@ subset through the adapter:
   primary or unique key on the target. An explicit ManyToOne value is
   represented by the default on re-export.
 
-The adapter checks both documents and rejects vendor extensions, dataset-scoped
-metrics, measure relations referenced with `AGG`, other cardinalities,
+For a single ordinary table with no relationships, a dataset can also define
+`SUM(field)` and `COUNT(field)` over identity-bound fields. A model-level
+metric may consist of a direct `AGG(dataset.metric)` reference with the same
+declared output type (or both types omitted). For example, migrating
+[the scoped sales fixture](../../../app/tooling/compatibility/testdata/scoped.json)
+makes the dataset's `orders.revenue` available as `orders__revenue` in 0.2.
+The model's `total` retains its name and computes that sum at the requested
+grouping. A name collision stops migration.
+
+The generated 0.2 model carries a METIS `ossie_metric_scope_v1` extension
+recording the dataset, scoped names and AGG references. Keep this metadata
+with the model to restore the original scope on export. The executable 0.2
+metrics are independently editable. Re-export rejects a missing scoped metric
+or an alias whose aggregate or datatype has diverged from its target.
+
+The adapter checks both documents and rejects unhandled vendor extensions,
+measure relations referenced with `AGG(source.measure)`, other cardinalities,
 ambiguous key mappings and other expression forms. Supply ordinary base tables
 as sources. Production loading of native 0.2 models retains its existing extension
 behavior. The portable migration scope is narrower than the native planner.

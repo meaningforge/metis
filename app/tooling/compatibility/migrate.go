@@ -80,8 +80,30 @@ func MigrateSimple(raw []byte) ([]byte, error) {
 	} else {
 		delete(obj, "version")
 	}
+	var scopes *metricScopes
+	if forward {
+		scopes, err = takeScopeExtension(obj)
+	} else {
+		scopes, err = flattenDatasetMetrics(obj)
+	}
+	if err != nil {
+		return nil, err
+	}
 	if err := translateModel(obj, forward); err != nil {
 		return nil, err
+	}
+	if scopes != nil {
+		if forward {
+			if err := scopes.restore(obj); err != nil {
+				return nil, err
+			}
+		} else {
+			data, err := json.Marshal(scopes)
+			if err != nil {
+				return nil, err
+			}
+			obj["custom_extensions"] = []any{map[string]any{"vendor_name": "METIS", "data": string(data)}}
+		}
 	}
 	if forward {
 		obj["version"] = "0.3.0.dev0"

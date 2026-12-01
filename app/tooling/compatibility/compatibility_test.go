@@ -115,3 +115,45 @@ func TestMigrationPreservesJSONContextAndRejectsNonportableExtensions(t *testing
 		t.Fatalf("%+v", r.Migration)
 	}
 }
+
+func TestScopedMetricMigration(t *testing.T) {
+	raw := fixture(t, "testdata/scoped.json")
+	runtime, err := MigrateSimple(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exported, err := MigrateSimple(runtime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want, got any
+	if err := json.Unmarshal(raw, &want); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(exported, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("scope round trip changed the model: %s", exported)
+	}
+	for _, tc := range []struct {
+		input    []byte
+		old, new string
+	}{
+		{raw, "AGG(orders.revenue)", "AGG(orders.amount)"},
+		{raw, "AGG(orders.revenue)", "AGG(other.revenue)"},
+		{raw, "SUM(amount)", "SUM(other.amount)"},
+		{raw, "SUM(amount)", "AGG(source.measure)"},
+		{raw, `"name":"total"`, `"name":"orders__revenue"`},
+		{raw, `"name":"revenue"`, `"name":"amount"`},
+		{runtime, "SUM(orders.amount)", "COUNT(orders.amount)"},
+	} {
+		input := bytes.Replace(tc.input, []byte(tc.old), []byte(tc.new), 1)
+		if bytes.Equal(input, tc.input) {
+			t.Fatalf("missing test substitution %s", tc.old)
+		}
+		if _, err := MigrateSimple(input); err == nil {
+			t.Fatalf("accepted %s -> %s", tc.old, tc.new)
+		}
+	}
+}

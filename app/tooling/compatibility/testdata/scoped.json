@@ -1,0 +1,20 @@
+{
+  "version": "0.3.0.dev0",
+  "name": "sales",
+  "datasets": [{
+    "name": "orders",
+    "source": "main.orders",
+    "fields": [
+      {"name":"amount","datatype":"Integer","expression":{"sql":"amount"}},
+      {"name":"region","datatype":"String","dimension":{},"expression":{"sql":"region"}}
+    ],
+    "metrics": [
+      {"name":"revenue","expression":{"sql":"SUM(amount)"},"description":"Order revenue"},
+      {"name":"priced","expression":{"sql":"COUNT(amount)"}}
+    ]
+  }],
+  "metrics": [
+    {"name":"total","expression":{"sql":"AGG(orders.revenue)"}},
+    {"name":"count_priced","expression":{"sql":"AGG(orders.priced)"}}
+  ]
+}
