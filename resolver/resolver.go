@@ -229,8 +229,8 @@ func (r *Resolver) Resolve(ctx context.Context, q query.SemanticQuery) (*Semanti
 	// decision about whether a single join tree is worth resolving.
 	composedEvaluation := hasDerived || len(sourceRoots) > 1 || hasMetricFilter
 	if composedEvaluation {
-		if len(out.BooleanFilters) != 0 && len(sourceRoots) > 1 {
-			return nil, invalidQuery("boolean OR/NOT predicates require one source population in v1", nil)
+		if len(out.BooleanFilters) != 0 && len(sourceRoots) > 1 && (hasDerived || !onlyScopedSourceMetrics(model, out.EvaluationMetrics)) {
+			return nil, invalidQuery("boolean OR/NOT across source populations requires direct dataset-scoped measures", nil)
 		}
 		if len(existenceFilters) != 0 && len(sourceRoots) > 1 {
 			return nil, unsupportedQueryShape("relationship existence requires one source population", nil)
@@ -565,6 +565,23 @@ func resolveEvaluationMetrics(model *manifest.ModelIndex, names []string) ([]Res
 	}
 	return out, nil
 }
+
+// Scoped measures apply the same row predicate in every home scan, before
+// each home deduplicates and aggregates. Include filter-only and sort-only
+// metrics in the check, just as for selected metrics.
+func onlyScopedSourceMetrics(model *manifest.ModelIndex, metrics []ResolvedMetric) bool {
+	for _, metric := range metrics {
+		forms := metric.Metric.Expression.Dialects
+		if len(metric.Datasets) != 1 || len(forms) != 1 || forms[0].Dialect != ossie.DialectANSISQL {
+			return false
+		}
+		if _, _, ok := ossie.ScopedAggregate(model.Model, metric.Datasets[0], metric.Name, forms[0].Expression); !ok {
+			return false
+		}
+	}
+	return true
+}
+
 func hasDerivedMetric(metrics []ResolvedMetric, model *manifest.ModelIndex) bool {
 	for _, metric := range metrics {
 		dependency, ok := model.MetricDependency(metric.Name)

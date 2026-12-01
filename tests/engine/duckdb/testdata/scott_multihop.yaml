@@ -6,6 +6,7 @@ datasets:
     primary_key: [deptno]
     fields:
       - {name: deptno, datatype: Integer, expression: {sql: deptno}}
+      - {name: loc, datatype: String, dimension: {}, expression: {sql: loc}}
     metrics:
       - {name: dept_count, datatype: Integer, expression: {sql: COUNT(*)}}
   - name: emp

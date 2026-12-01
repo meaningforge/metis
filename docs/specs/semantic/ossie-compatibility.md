@@ -90,6 +90,11 @@ five red shipments belong to four items and three orders. A filter matching
 both red and blue shipments includes an order spanning those bands once in the
 ungrouped total.
 
+Row filters run on each participating home scan before aggregation. A nested
+`or` or `not` can filter fields of one related dataset when all measures in
+the query are directly scoped. A home row matching multiple detail rows or
+both arms of an `or` still contributes once per output group.
+
 A query filter on a scoped measure runs after aggregation at the requested
 grain. For measures from different tables, the filter uses the aligned values:
 an absent COUNT contributes zero, and an absent SUM or AVG is NULL. A measure used
@@ -125,6 +130,10 @@ to bonus recipients and aligns the separate pet count by employee. In
 [B20](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b20_having_on_one_side_measure.ost),
 filtering jobs to more than one department keeps CLERK and MANAGER, each in
 three departments. Four SALESMAN employees share a single department.
+B02 filters employee measures by the joined department location. B04 counts
+three departments containing clerks. In [B18](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b18_filter_restricts_one_side_measure.ost)
+the salary filter leaves two clerks across two departments, both with
+`sal > 1000` and with its equivalent `NOT (sal <= 1000)`.
 
 Ossie B07 supplies its range in the query's `ON` clause. To reuse that
 condition in Métis semantic queries, declare a model-level vendor extension

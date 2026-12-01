@@ -182,10 +182,13 @@ timestamps use ISO-8601 strings.
 
 The root `and` may retain independently staged ordinary metric or eligible time
 leaves. V1 admits `or` and `not` only when all leaves resolve to non-time
-dimension fields on one input dataset and one pre-aggregation stage. Metric,
-window-result, temporal-output-range, cross-dataset, multi-root, and unproved
-fanout subtrees fail closed; conversion-metric queries do not admit OR/NOT in
-V1. SQL three-valued logic is preserved: in particular,
+fields on one input dataset at the pre-aggregation stage. A query with several
+metric source datasets can use these predicates when every evaluated metric
+is a direct Ossie dataset-scoped aggregate, including metrics used only in
+filters or ordering. Each home must have a valid path to the filter dataset.
+The whole predicate is evaluated before home-key deduplication on each scan.
+Metric, window-result, temporal-output-range, cross-dataset and unproved fanout
+subtrees remain unsupported. Conversion metrics do not admit OR/NOT. SQL three-valued logic is preserved: in particular,
 `not(x = value)` does not select rows where `x` is `NULL`.
 
 A positive relationship-existence predicate filters a source population by
