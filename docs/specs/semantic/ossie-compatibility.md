@@ -88,8 +88,14 @@ output group contributes to its SUM or COUNT. For example, in the
 [three-table fixture](../../../tests/engine/duckdb/testdata/scoped_chain.yaml),
 five red shipments belong to four items and three orders. A filter matching
 both red and blue shipments includes an order spanning those bands once in the
-ungrouped total. Post-aggregation filters and advanced metric compositions with
-fanout remain outside this subset.
+ungrouped total.
+
+A query filter on a scoped measure runs after aggregation at the requested
+grain. For measures from different tables, the filter uses the aligned values:
+an absent COUNT contributes zero and an absent SUM is NULL. A measure used
+only for filtering can be omitted from the result columns. Ordering and limit
+apply to the surviving groups. Advanced metric compositions with fanout remain
+outside this subset.
 
 This implements the row identity rule from the upstream relational interface
 within Métis semantic queries. See [Ossie relational semantics, sections 8–9](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/core-spec/relational_semantics.md).
@@ -111,7 +117,10 @@ the pinned 0.3 revision, run
 The upstream comparison executes the Métis query and the pinned reference SQL
 on the same SCOTT data, checking every row and its multiplicity. B07 joins the SCOTT base tables directly with
 `emp.sal BETWEEN salgrade.losal AND salgrade.hisal`. B08b restricts the result
-to bonus recipients and aligns the separate pet count by employee.
+to bonus recipients and aligns the separate pet count by employee. In
+[B20](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b20_having_on_one_side_measure.ost),
+filtering jobs to more than one department keeps CLERK and MANAGER, each in
+three departments. Four SALESMAN employees share a single department.
 
 Ossie B07 supplies its range in the query's `ON` clause. To reuse that
 condition in Métis semantic queries, declare a model-level vendor extension

@@ -57,7 +57,8 @@ func TestOssieMultihopReference(t *testing.T) {
 	}{
 		{"B7", "b07_three_way_join_fan_out.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "departments"}}, "grade", nil, 5},
 		// B08b starts at bonus. Only bonus recipients belong to its population.
-		{"B8b", "b08_many_to_many_chasm_trap.ost", []query.MetricRef{{Name: "salary"}, {Name: "bonuses"}, {Name: "bonus_amount"}, {Name: "pets"}}, "ename", query.Predicate{query.Leaf("job", query.FilterIsNotNull, nil)}, 2},
+		{"B8b", "b08_many_to_many_chasm_trap.ost", []query.MetricRef{{Name: "salary"}, {Name: "bonuses"}, {Name: "bonus_amount"}, {Name: "pets"}}, "ename", query.Predicate{query.Leaf("bonus.job", query.FilterIsNotNull, nil)}, 2},
+		{"B20", "b20_having_on_one_side_measure.ost", []query.MetricRef{{Name: "departments"}}, "emp.job", query.Predicate{query.Leaf("departments", query.FilterGT, "1")}, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			script := readUpstream(t, tc.file)
@@ -141,6 +142,8 @@ func TestSalaryRangeScopedAggregates(t *testing.T) {
 		rows        int
 	}{
 		{"inclusive_bounds", "grade", homes, nil, "VALUES (1,3,400,2),(2,2,500,1),(3,1,200,1)", 3},
+		{"having_after_range_join", "grade", homes, query.Predicate{query.Leaf("departments", query.FilterGT, "1"), query.Leaf("employees", query.FilterGT, "2")}, "VALUES (1,3,400,2)", 1},
+		{"empty_total_fails_having", "", homes, query.Predicate{query.Leaf("grade", query.FilterEQ, "4"), query.Leaf("departments", query.FilterGT, "0")}, "SELECT 0,NULL,0 WHERE FALSE", 0},
 		{"overlap_total", "", homes, query.Predicate{query.Leaf("grade", query.FilterIN, []string{"1", "2", "3"})}, "VALUES (4,700,2)", 1},
 		{"empty_ranges", "", homes, query.Predicate{query.Leaf("grade", query.FilterIN, []string{"4", "5", "6"})}, "VALUES (0,NULL,0)", 1},
 		{"reverse_range", "ename", []query.MetricRef{{Name: "grades"}}, nil, "VALUES ('A',1),('B',1),('C',3),('D',1)", 4},

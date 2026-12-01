@@ -22,8 +22,9 @@ func scopedAdmission(node semanticplan.SemanticPlanNode) *semanticplan.FanoutAdm
 // grain. Its GROUP BY retains exactly one contribution per home key and actual
 // output group, including a home row in each distinct group it belongs to.
 func scopedAggregateSQLPlan(plan *semanticplan.SemanticPlan, dialect string) (*sqlplan.Plan, error) {
-	if multipleScopedHomes(plan.Nodes) {
-		return multiHomeSQLPlan(plan, dialect)
+	// A metric filter needs completed aggregate values even for a single home.
+	if multipleScopedHomes(plan.Nodes) || len(plan.Output.Predicates) > 0 {
+		return scopedHomeOutputSQLPlan(plan, dialect)
 	}
 	if semanticplan.RequiresComposedPlan(plan) {
 		return nil, scopedShapeError()

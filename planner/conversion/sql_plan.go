@@ -58,8 +58,12 @@ func BuildSQLPlan(plan *semanticplan.SemanticPlan, renderer renderer.Renderer) (
 		if err := NormalizeSemiAdditiveComposableInputsToSQLPlan(physical, plan); err != nil {
 			return nil, err
 		}
-		if err := ApplyPostEvaluationPredicatesToSQLPlan(physical, plan); err != nil {
-			return nil, err
+		// Scoped lowering binds output predicates directly to aligned home
+		// measures, including measures used only as filters.
+		if strategy != SemanticLoweringScopedAggregate {
+			if err := ApplyPostEvaluationPredicatesToSQLPlan(physical, plan); err != nil {
+				return nil, err
+			}
 		}
 		if err := ApplyMetricFillPoliciesToSQLPlan(physical, plan); err != nil {
 			return nil, err
