@@ -203,6 +203,8 @@ driver. Values are never interpolated into SQL text.
 | Command | Purpose |
 | --- | --- |
 | `metis query compile` | Compile a semantic request into SQL and parameters as JSON. |
+| `metis model compatibility` | Check a standalone model against its pinned upstream schema, inspect dbt loss diagnostics and optionally compile a request for selected engines. |
+| `metis model migrate` | Emit a migrated JSON model for a [supported Ossie subset](docs/specs/semantic/ossie-compatibility.md). |
 | `metis model validate`, `metis model inspect` | Validate an Ossie document or inspect its metadata. |
 | `metis semantic validate [--offline]`, `metis semantic inspect` | Load and check a complete semantic project without database connections. |
 | `metis semantic validate --online` | Inspect query dependencies and check Doris/ClickHouse or optional DuckDB EXPLAIN acceptance. |

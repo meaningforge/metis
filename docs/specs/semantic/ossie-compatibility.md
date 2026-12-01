@@ -1,0 +1,102 @@
+# Ossie compatibility and migration
+
+The offline commands check one standalone semantic-model document. Every
+compatibility report identifies the exact input bytes by SHA-256 and names the
+upstream schema revision used for validation.
+
+| Declared version | Pinned Apache Ossie schema | Runtime path |
+| --- | --- | --- |
+| 0.1.1 | [faf5810](https://github.com/apache/ossie/blob/faf581054dcf7964d5fe0ceae7d6f415c8ce32a5/core-spec/osi-schema.json) | Schema inspection. Native dbt JSON from a successful capture can use the reviewed import below. |
+| 0.2.0.dev0 | [88e0011](https://github.com/apache/ossie/blob/88e0011148283302c9a04cd0287e00e0b9d87354/core-spec/osi-schema.json) | Production loader. The optional query check invokes the existing compiler. |
+| 0.3.0.dev0 | [9628b72](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/core-spec/ossie-schema.json) | Schema inspection and explicit migration of the subset below. |
+
+The embedded schemas are verbatim copies. The upstream example used for the
+round-trip test is [minimal.json at the same revision](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/examples/minimal.json).
+When updating a development snapshot, review the schema and semantic specification
+at the same SHA, update the pin and copied file together, and rerun the tests.
+
+## Checking a document
+
+`metis model compatibility --model FILE` emits JSON. `core_schema` checks the
+upstream standalone JSON Schema, the optional `migration` field records the
+explicit conversion path or its first blocking feature, and `metis_load` records the current production
+loader result. Project assembly, ontology schemas and the upstream semantic
+validator have separate validation paths. For a particular structured query,
+add `--request-json FILE` to check all built-in renderers, or select one with
+`--dialect DUCKDB`, `DORIS` or `CLICKHOUSE`. The report shows the compile outcome
+for each requested target. Execution always reads `not_run` in this offline command.
+
+Exit 0 requires a passing standalone schema, a successful runtime load, no
+reported producer loss and success on all requested compiles. Exit 1 includes
+unsupported versions or failed checks. Command usage errors exit 2.
+Without a producer receipt, the producer-loss field reads `unknown`.
+
+## Migrating a model
+
+Use `metis model migrate --model FILE --to 0.2.0.dev0` or
+`--to 0.3.0.dev0` to write a complete JSON document on stdout. Keep the source
+file and write the output to a fresh path. Use JSON input for AI context containing
+high-precision fractional numbers or timestamp strings that YAML would coerce. Both snapshots support the following
+subset through the adapter:
+
+- One semantic model containing ordinary named tables with lowercase SQL identifiers.
+- Fields reading a single physical column. Grouping fields may use an alias.
+  Key and metric input fields must use the identical field and column name.
+- Model-level `COUNT(dataset.field)` and numeric `SUM(dataset.field)`.
+- Many-to-one relationships on aligned field lists with a declared matching
+  primary or unique key on the target. An explicit ManyToOne value is
+  represented by the default on re-export.
+
+The adapter checks both documents and rejects vendor extensions, dataset-scoped
+metrics, measure relations referenced with `AGG`, other cardinalities,
+ambiguous key mappings and other expression forms. Supply ordinary base tables
+as sources. Production loading of native 0.2 models retains its existing extension
+behavior. The portable migration scope is narrower than the native planner.
+Agent `get_model` identifies its runtime binding using `runtime_ossie_version`
+and `runtime_ossie_schema`. These fields describe the model representation the
+runtime consumes after migration.
+
+## Reproducing the dbt revenue case
+
+Run from the repository root with the built CLI on PATH.
+
+```sh
+dir=tests/conformance/upstream/dbt
+out=$(mktemp -d)
+metis model migrate --to 0.2.0.dev0 \
+  --model "$dir/evidence/basic/osi_document.json" \
+  --dbt-receipt "$dir/evidence/acceptance.json" --dbt-case basic \
+  --dbt-review "$dir/basic-review.json" > "$out/basic.json"
+metis model migrate --model "$out/basic.json" --to 0.3.0.dev0 > "$out/portable.json"
+metis model migrate --model "$out/portable.json" --to 0.2.0.dev0 > "$out/runtime.json"
+metis query compile --model "$out/runtime.json" --dialect DUCKDB --metric revenue --dimension region
+CGO_ENABLED=1 go test -tags duckdb ./cmd/metis -run '^TestMigratedDBTRevenueByRegion$' -count=1
+```
+
+A reviewer supplies physical column types and metric output types using the
+original dbt model. The review names the SHA-256 of both that source and the
+native export. The importer checks both against the selected successful capture,
+rejects recorded converter losses, retains existing model definitions and adds
+the reviewed fields. The review and capture are trusted author inputs. Supply
+the capture for the intended generation, especially when a later failed dbt run
+left an older export on disk.
+
+The database regression uses the original dbt orders and customers fixtures.
+APAC has orders of 50 and 70, and EMEA has one order of 80. The test executes
+the compiled query after the reviewed import and portable round trip and checks
+both regional totals. The export retains the three-part physical source names.
+For a ClickHouse deployment, add the following property to a copy of the
+review after confirming both physical tables contain the intended data:
+
+```json
+{"target_sources":{"orders":"demo.orders","customers":"demo.customers"}}
+```
+
+Repeat the import using that review and run `model compatibility` with the
+regional revenue query. The two-part source names compile on all three built-in
+dialects. Physical execution requires tables at the reviewed locations.
+
+For the native window and visibility examples, use `model compatibility` with
+the corresponding file, receipt and case. The report identifies the affected
+assets from the producer diagnostics. A successful capture with no reported loss
+still needs review before migration.

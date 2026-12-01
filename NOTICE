@@ -15,3 +15,12 @@ The Apache Software Foundation (http://www.apache.org/).
 
 Third-party components retain their respective licenses and copyright notices.
 See THIRD_PARTY_NOTICES and licenses/ for versions, source locations, and texts.
+
+The offline compatibility inspector includes unmodified standalone schema files
+from apache/ossie revisions faf581054dcf7964d5fe0ceae7d6f415c8ce32a5,
+88e0011148283302c9a04cd0287e00e0b9d87354 and
+9628b7203ea944134e6ae3b62dacecc60ed6bb42. The minimal JSON example comes
+from the last revision. The initial snapshot's upstream attribution follows.
+
+Open Semantic Interchange
+Copyright 2026 - Open Semantic Interchange

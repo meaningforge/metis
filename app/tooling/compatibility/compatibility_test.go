@@ -1,0 +1,117 @@
+package compatibility
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func fixture(t *testing.T, p string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestPinnedUpstreamRoundTrip(t *testing.T) {
+	raw := fixture(t, "testdata/minimal.json")
+	current, err := MigrateSimple(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, doc, err := Inspect(current)
+	if err != nil || doc == nil || report.Load != "passed" || report.Schema != "passed" {
+		t.Fatalf("%+v %v", report, err)
+	}
+	out, err := MigrateSimple(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want, got any
+	if err = json.Unmarshal(raw, &want); err != nil {
+		t.Fatal(err)
+	}
+	if err = json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatal("lost upstream model content")
+	}
+	for _, expr := range []string{"AGG(orders.order_count)", "COUNT(orders.missing)", "COUNT(source.order_id)"} {
+		input := bytes.Replace(raw, []byte("COUNT(orders.order_id)"), []byte(expr), 1)
+		if _, err := MigrateSimple(input); err == nil {
+			t.Fatalf("accepted %s", expr)
+		}
+	}
+}
+
+func TestCapturedLossAndReview(t *testing.T) {
+	dir := "../../../tests/conformance/upstream/dbt"
+	receipt := fixture(t, filepath.Join(dir, "evidence/acceptance.json"))
+	review := fixture(t, filepath.Join(dir, "basic-review.json"))
+	for _, name := range []string{"basic", "window", "visibility"} {
+		raw := fixture(t, filepath.Join(dir, "evidence", name, "osi_document.json"))
+		r, _, err := Inspect(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = r.ApplyDBTReceipt(receipt, name); err != nil {
+			t.Fatal(err)
+		}
+		if r.Schema != "passed" || r.Load != "unsupported_version" {
+			t.Fatalf("%+v", r)
+		}
+		if err := r.ApplyDBTReceipt(receipt, "invalid"); err == nil {
+			t.Fatal("accepted failed invocation")
+		}
+		out, err := MigrateDBT(raw, receipt, review, name)
+		if name == "basic" {
+			if err != nil {
+				t.Fatal(err)
+			}
+			target, _, err := Inspect(out)
+			if err != nil || target.Load != "passed" {
+				t.Fatalf("%+v %v", target, err)
+			}
+			if _, err = MigrateDBT(raw, receipt, bytes.Replace(review, []byte(r.InputSHA256), []byte("stale"), 1), name); err == nil {
+				t.Fatal("accepted stale review")
+			}
+		} else if err == nil || !strings.Contains(err.Error(), "conversion loss") || r.ConversionLoss != "reported" {
+			t.Fatalf("%+v %v", r, err)
+		}
+	}
+}
+
+func TestBadDocuments(t *testing.T) {
+	for _, input := range []string{"", "version: unknown", "version: 0.3.0.dev0\nsemantic_model: []", "version: 0.3.0.dev0\n---\nversion: 0.1.1", "version: 0.1.1\nversion: 0.3.0.dev0"} {
+		r, _, err := Inspect([]byte(input))
+		if err != nil || r.Schema == "passed" || len(r.Findings) == 0 {
+			t.Fatalf("%q: %+v %v", input, r, err)
+		}
+	}
+}
+
+func TestMigrationPreservesJSONContextAndRejectsNonportableExtensions(t *testing.T) {
+	raw := fixture(t, "testdata/minimal.json")
+	const exact = "0.10000000000000000000001"
+	withContext := bytes.Replace(raw, []byte(`"name": "minimal",`), []byte(`"name":"minimal","ai_context":{"weight":`+exact+`},`), 1)
+	out, err := MigrateSimple(withContext)
+	if err != nil || !bytes.Contains(out, []byte(exact)) {
+		t.Fatalf("lost exact metadata: %v", err)
+	}
+	extended := bytes.Replace(raw, []byte(`"name": "minimal",`), []byte(`"name":"minimal","nonportable_extensions":[{"vendor_name":"EXAMPLE","data":{"mode":"required"}}],`), 1)
+	r, _, err := Inspect(extended)
+	if err != nil || r.Schema != "passed" {
+		t.Fatalf("upstream schema: %+v %v", r, err)
+	}
+	r.CheckMigration(extended)
+	if r.Migration.Status != "unsupported" || !strings.Contains(r.Migration.Detail, "nonportable_extensions") {
+		t.Fatalf("%+v", r.Migration)
+	}
+}

@@ -507,6 +507,9 @@ func TestAgentSemanticProgressiveListAndDetailContracts(t *testing.T) {
 	if err != nil || len(model.Model.Datasets) == 0 || len(model.Model.Metrics) == 0 || len(model.Model.Dimensions) == 0 {
 		t.Fatalf("model inventory = %#v, err = %v", model, err)
 	}
+	if model.Model.RuntimeOssieVersion != ossie.SupportedSpecVersion || model.Model.RuntimeOssieSchema != ossie.SchemaSource {
+		t.Fatalf("incorrect runtime Ossie binding: %+v", model.Model)
+	}
 	detail, err := surface.GetMetric(context.Background(), service.AgentGetMetricRequest{ProjectID: fixtures.ConformanceProject, Ref: "metric:conversion.signup_to_purchase_rate"})
 	if err != nil || detail.Metric.Ref != "metric:conversion.signup_to_purchase_rate" {
 		t.Fatalf("metric detail = %#v, err = %v", detail, err)

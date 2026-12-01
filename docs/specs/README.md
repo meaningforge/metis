@@ -22,6 +22,7 @@ Current, testable contracts for Metis Core. Start with the public contract and g
 
 ## Semantic
 
+- [Ossie compatibility and migration](semantic/ossie-compatibility.md)
 - [Agent Semantic Query Contract](semantic/agent-query-contract.md)
 - [Agent Semantic Context and Explainability Specification](semantic/agent-semantic-context.md)
 - [Agent Semantic Discovery](semantic/agent-semantic-search.md)

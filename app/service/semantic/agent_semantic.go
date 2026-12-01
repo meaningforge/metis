@@ -101,10 +101,12 @@ type AgentGetModelRequest struct {
 
 type AgentModelDetail struct {
 	AgentModelSummary
-	AIContext  ossie.AIContext `json:"ai_context,omitempty"`
-	Datasets   []string        `json:"datasets,omitempty"`
-	Metrics    []string        `json:"metrics,omitempty"`
-	Dimensions []string        `json:"dimensions,omitempty"`
+	RuntimeOssieVersion string          `json:"runtime_ossie_version"`
+	RuntimeOssieSchema  string          `json:"runtime_ossie_schema"`
+	AIContext           ossie.AIContext `json:"ai_context,omitempty"`
+	Datasets            []string        `json:"datasets,omitempty"`
+	Metrics             []string        `json:"metrics,omitempty"`
+	Dimensions          []string        `json:"dimensions,omitempty"`
 }
 
 type AgentGetModelResult struct {
@@ -1497,7 +1499,7 @@ func agentModelSummary(name string, model *manifest.ModelIndex) AgentModelSummar
 }
 
 func agentModelDetail(name string, model *manifest.ModelIndex) AgentModelDetail {
-	detail := AgentModelDetail{AgentModelSummary: agentModelSummary(name, model)}
+	detail := AgentModelDetail{AgentModelSummary: agentModelSummary(name, model), RuntimeOssieVersion: ossie.SupportedSpecVersion, RuntimeOssieSchema: ossie.SchemaSource}
 	if model != nil && model.Model != nil {
 		detail.AIContext = model.Model.AIContext
 		for dataset := range model.Datasets {

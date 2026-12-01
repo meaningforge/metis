@@ -118,7 +118,8 @@ Go module sources and notices
         text += f"\n{record['module']} {record['version']}\nSource: {record['source']}\n"
         text += ''.join('  ' + path + '\n' for path in record['notices'])
     files['THIRD_PARTY_NOTICES'] = text.encode()
-    for name in ('LICENSE', 'NOTICE', 'licenses/ossie/LICENSE', 'licenses/ossie/NOTICE'):
+    for name in ('LICENSE', 'NOTICE', 'licenses/ossie/LICENSE', 'licenses/ossie/NOTICE',
+                 'licenses/ossie/NOTICE-0.1.1', 'licenses/ossie/LICENSE-Docs-0.1.1'):
         files[name] = (ROOT / name).read_bytes()
     hashes = ''.join(f'{hashlib.sha256(data).hexdigest()}  {name}\n' for name, data in sorted(files.items()))
     files['licenses/SHA256SUMS'] = hashes.encode()

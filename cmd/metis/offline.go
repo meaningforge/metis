@@ -35,6 +35,10 @@ func runOffline(args []string) int {
 	switch args[0] {
 	case "model":
 		switch args[1] {
+		case "migrate":
+			return migrateModel(args[2:])
+		case "compatibility":
+			return modelCompatibility(args[2:])
 		case "validate":
 			return validateModel(args[2:])
 		case "inspect":
@@ -309,6 +313,8 @@ func renderOutput(result *Result) (string, error) {
 
 func offlineUsage() {
 	fmt.Fprintln(os.Stderr, "offline commands:")
+	fmt.Fprintln(os.Stderr, "  metis model migrate --model <ossie.yaml> --to <version>")
+	fmt.Fprintln(os.Stderr, "  metis model compatibility --model <ossie.yaml> [--dbt-receipt <capture.json> --dbt-case <name>] [--request-json <query.json> [--dialect <dialect>]]")
 	fmt.Fprintln(os.Stderr, "  metis query compile --model <ossie.yaml> --dialect <dialect> [query flags]")
 	fmt.Fprintln(os.Stderr, "  metis model validate --model <ossie.yaml>")
 	fmt.Fprintln(os.Stderr, "  metis model inspect --model <ossie.yaml>")

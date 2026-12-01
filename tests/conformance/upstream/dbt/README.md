@@ -63,3 +63,9 @@ must preserve generation diagnostics/source provenance and current authorization
 References: [dbt 1.12 upgrade](https://docs.getdbt.com/docs/dbt-versions/dbt-upgrade/upgrading-to-v1.12),
 [native Ossie generation and losses](https://docs.getdbt.com/docs/build/ossie-semantic-models),
 [semantic manifest](https://docs.getdbt.com/reference/artifacts/sl-manifest).
+
+
+The historical capture above remains a direct-load baseline. The reviewed
+migration uses [basic-review.json](basic-review.json) and those same native
+artifact bytes. See [Ossie compatibility and migration](../../../../docs/specs/semantic/ossie-compatibility.md)
+for the executable path and its supported subset.
