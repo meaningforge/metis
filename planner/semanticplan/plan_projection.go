@@ -274,6 +274,9 @@ func projectRelationship(p *projector, name string, relationship *ossie.Relation
 		if relationship.Between {
 			p.text("predicate", "between")
 		}
+		if relationship.ManyToMany {
+			p.text("cardinality", "many_to_many")
+		}
 		p.textSequence("from_columns", relationship.FromColumns)
 		p.text("to", relationship.To)
 		p.textSequence("to_columns", relationship.ToColumns)

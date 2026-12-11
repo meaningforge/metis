@@ -27,6 +27,26 @@ datasets:
       - {name: sum_comm, datatype: Decimal, expression: {sql: SUM(comm)}}
       - {name: comm_count, datatype: Integer, expression: {sql: COUNT(comm)}}
       - {name: sum_sal, datatype: Decimal, expression: {sql: SUM(sal)}}
+  # Distinct logical roles share the employee base table and its row identity.
+  - name: report
+    source: scott.emp
+    primary_key: [empno]
+    fields:
+      - {name: empno, datatype: Integer, expression: {sql: empno}}
+      - {name: mgr, datatype: Integer, expression: {sql: mgr}}
+      - {name: job, datatype: String, dimension: {}, expression: {sql: job}}
+      - {name: sal, datatype: Decimal, expression: {sql: sal}}
+    metrics:
+      - {name: emp_count, datatype: Integer, expression: {sql: COUNT(*)}}
+      - {name: sum_sal, datatype: Decimal, expression: {sql: SUM(sal)}}
+  - name: colleague
+    source: scott.emp
+    primary_key: [empno]
+    fields:
+      - {name: empno, datatype: Integer, expression: {sql: empno}}
+      - {name: deptno, datatype: Integer, expression: {sql: deptno}}
+    metrics:
+      - {name: emp_count, datatype: Integer, expression: {sql: COUNT(*)}}
   - name: salgrade
     source: scott.salgrade
     primary_key: [grade]
@@ -51,15 +71,23 @@ datasets:
     source: scott.pet
     primary_key: [pname]
     fields:
+      - {name: species, datatype: String, dimension: {}, expression: {sql: species}}
+      - {name: age, datatype: Integer, expression: {sql: age}}
       - {name: pname, datatype: String, expression: {sql: pname}}
       - {name: empno, datatype: Integer, expression: {sql: empno}}
     metrics:
+      - {name: sum_age, datatype: Integer, expression: {sql: SUM(age)}}
       - {name: pet_count, datatype: Integer, expression: {sql: COUNT(*)}}
 relationships:
+  - {name: report_to_manager, from: report, from_columns: [mgr], to: emp, to_columns: [empno]}
   - {name: emp_to_dept, from: emp, from_columns: [deptno], to: dept, to_columns: [deptno]}
   - {name: bonus_to_emp, from: bonus, from_columns: [ename], to: emp, to_columns: [ename]}
   - {name: pet_to_emp, from: pet, from_columns: [empno], to: emp, to_columns: [empno]}
 metrics:
+  - {name: reports, datatype: Integer, expression: {sql: AGG(report.emp_count)}}
+  - {name: report_salary, datatype: Decimal, expression: {sql: AGG(report.sum_sal)}}
+  - {name: colleagues, datatype: Integer, expression: {sql: AGG(colleague.emp_count)}}
+  - {name: pet_age, datatype: Integer, expression: {sql: AGG(pet.sum_age)}}
   - {name: grades, datatype: Integer, expression: {sql: AGG(salgrade.grade_count)}}
   - {name: departments, datatype: Integer, expression: {sql: AGG(dept.dept_count)}}
   - {name: employees, datatype: Integer, expression: {sql: AGG(emp.emp_count)}}
@@ -74,3 +102,7 @@ metrics:
 nonportable_extensions:
   - vendor_name: METIS
     data: {kind: range_relationship, name: emp_salary_grade, from: emp, value: sal, to: salgrade, lower: losal, upper: hisal}
+  - vendor_name: METIS
+    data: {kind: many_to_many_relationship, name: department_colleagues, from: emp, from_columns: [deptno], to: colleague, to_columns: [deptno]}
+  - vendor_name: METIS
+    data: {kind: many_to_many_relationship, name: manager_pets, from: report, from_columns: [mgr], to: pet, to_columns: [empno]}

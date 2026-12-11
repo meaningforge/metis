@@ -184,7 +184,7 @@ func validateModel(m *SemanticModel) error {
 	relationships := map[string]struct{}{}
 	edges, err := EffectiveRelationships(m)
 	if err != nil {
-		return invalid("invalid METIS range relationship", map[string]any{"model": m.Name, "cause": err.Error()})
+		return invalid("invalid METIS relationship extension", map[string]any{"model": m.Name, "cause": err.Error()})
 	}
 	for _, rel := range edges {
 		if rel.Name == "" || rel.From == "" || rel.To == "" {
@@ -199,6 +199,16 @@ func validateModel(m *SemanticModel) error {
 		}
 		if _, ok := datasets[rel.To]; !ok {
 			return invalid("relationship target dataset not found", map[string]any{"model": m.Name, "relationship": rel.Name, "dataset": rel.To})
+		}
+		if rel.ManyToMany {
+			for _, end := range []struct {
+				dataset string
+				columns []string
+			}{{rel.From, rel.FromColumns}, {rel.To, rel.ToColumns}} {
+				if err := validateManyToManyColumns(datasets[end.dataset], end.columns); err != nil {
+					return invalid("invalid METIS many-to-many relationship", map[string]any{"relationship": rel.Name, "cause": err.Error()})
+				}
+			}
 		}
 		if rel.Between {
 			if len(rel.FromColumns) != 1 || len(rel.ToColumns) != 2 {

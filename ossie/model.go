@@ -95,7 +95,8 @@ type Metric struct {
 }
 
 type Relationship struct {
-	// Between marks a runtime edge derived from a model-level range extension.
+	// These flags describe runtime edges declared in model-level extensions.
+	ManyToMany       bool              `yaml:"-" json:"-"`
 	Between          bool              `yaml:"-" json:"-"`
 	AIContext        AIContext         `yaml:"ai_context,omitempty" json:"ai_context,omitempty"`
 	CustomExtensions []CustomExtension `yaml:"custom_extensions,omitempty" json:"custom_extensions,omitempty"`
