@@ -327,6 +327,23 @@ by ascending dimension key. A selected NULL key matches no outer rows under
 SQL membership semantics. The outer query's order and limit apply independently.
 
 
+## Filtering rows against a metric
+
+A structured query can compare a dimension value on each source row with
+an aggregate from the same model. For example, request the employee count
+grouped by department and include this field to count employees earning more
+than their own department average (A14).
+
+```json
+{"metric_comparison":{"field":"emp.sal","operator":"gt","metric":"average_salary","partition_by":"emp.deptno"}}
+```
+
+Omit `partition_by` for the company-wide average (A11). The threshold uses its
+own population and shares the outer query's data policy. Outer row filters
+do not restrict the threshold. The partition uses SQL equality, so a NULL
+partition key has no matching benchmark. A NULL salary or threshold does
+not pass the comparison. Both scopes execute in one SQL statement.
+
 ## Reproducing the dbt revenue case
 
 Run from the repository root with the built CLI on PATH.

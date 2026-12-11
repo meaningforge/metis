@@ -47,9 +47,10 @@ func validate(plan *Plan, expressionDialect string) error {
 	}
 
 	for i := range plan.Blocks {
-		for _, m := range plan.Blocks[i].Membership {
+		for _, m := range plan.Blocks[i].SubqueryPredicates {
 			block := plan.Blocks[i]
 			found := false
+			foundKey := m.InnerKey == ""
 			for _, input := range block.Inputs {
 				if input.Alias != m.Input {
 					continue
@@ -59,14 +60,12 @@ func validate(plan *Plan, expressionDialect string) error {
 					continue
 				}
 				for _, p := range plan.Blocks[pos].Projections {
-					if p.Alias == m.Column {
-						found = true
-						break
-					}
+					found = found || p.Alias == m.Column
+					foundKey = foundKey || p.Alias == m.InnerKey
 				}
 			}
-			if !found {
-				return fmt.Errorf("membership input %q lacks column %q", m.Input, m.Column)
+			if !found || !foundKey {
+				return fmt.Errorf("subquery input %q lacks column %q", m.Input, m.Column)
 			}
 		}
 		if err := validateBlock(&plan.Blocks[i], i, positions, expressionDialect); err != nil {
@@ -161,7 +160,18 @@ func validateBlock(block *QueryBlock, position int, positions map[QueryBlockID]i
 			return fmt.Errorf("predicate %d: %w", i, err)
 		}
 	}
-	for _, m := range block.Membership {
+	for _, m := range block.SubqueryPredicates {
+		if _, ok := m.Operator.ComparisonSQL(); !ok && m.Operator != query.FilterIN {
+			return fmt.Errorf("invalid subquery comparison operator")
+		}
+		if (m.OuterKey == nil) != (m.InnerKey == "") {
+			return fmt.Errorf("incomplete subquery correlation")
+		}
+		if m.OuterKey != nil {
+			if err := validateExpr(m.OuterKey, aliases, rendererDialect); err != nil {
+				return err
+			}
+		}
 		if err := validateExpr(m.Left, aliases, rendererDialect); err != nil {
 			return err
 		}
@@ -315,7 +325,7 @@ func validateRelation(relation RelationRef, inputs map[string]QueryInput, aliase
 
 func validatePredicateCardinality(operator query.FilterOperator, count int) error {
 	switch operator {
-	case query.FilterIsNull, query.FilterIsNotNull, query.FilterInRankedSet:
+	case query.FilterIsNull, query.FilterIsNotNull, query.FilterInRankedSet, query.FilterPartition:
 		if count != 0 {
 			return fmt.Errorf("operator %q requires no values", operator)
 		}
@@ -327,7 +337,7 @@ func validatePredicateCardinality(operator query.FilterOperator, count int) erro
 		if count != 2 {
 			return fmt.Errorf("operator %q requires exactly two values", operator)
 		}
-	case query.FilterEQ, query.FilterNEQ, query.FilterGT, query.FilterGTE, query.FilterLT, query.FilterLTE:
+	case query.FilterThreshold, query.FilterEQ, query.FilterNEQ, query.FilterGT, query.FilterGTE, query.FilterLT, query.FilterLTE:
 		if count != 1 {
 			return fmt.Errorf("operator %q requires exactly one value", operator)
 		}

@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"context"
+	"github.com/meaningforge/metis/query"
 
 	"github.com/meaningforge/metis/compiler/artifact"
 	"github.com/meaningforge/metis/planner/conversion"
@@ -118,7 +119,21 @@ func buildQueryExplanation(plan *semanticplan.SemanticPlan) (*QueryExplanation, 
 			explanation.Dimensions = append(explanation.Dimensions, projection.Name)
 		}
 	}
-	if rank := plan.RankedSet; rank != nil {
+	for _, input := range plan.Inputs {
+		rank := input.Query
+		if input.Kind == query.MetricThreshold {
+			for _, predicate := range plan.Predicates {
+				if predicate.Filter.Operator != query.FilterThreshold {
+					continue
+				}
+				step := ExplanationStep{Kind: ExplanationQueryFilter, Subject: predicate.Filter.Field, DependsOn: []string{rank.Projections[len(rank.Projections)-1].Name}, Details: map[string]any{"operator": predicate.Filter.Value}}
+				if len(rank.Groups) > 0 {
+					step.Dimensions = []string{rank.Groups[0].Name}
+				}
+				explanation.Steps = append(explanation.Steps, step)
+			}
+			continue
+		}
 		explanation.Steps = append(explanation.Steps, ExplanationStep{Kind: ExplanationQueryFilter, Subject: rank.Groups[0].Name, DependsOn: []string{rank.Sorts[0].Name}, Details: map[string]any{"top_n": *rank.Limit}})
 	}
 	appendNodeDAGEvidence(explanation, plan.Nodes, plan.Output.Grain, semanticExplanation)

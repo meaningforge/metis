@@ -72,12 +72,12 @@ func BuildSQLPlan(plan *semanticplan.SemanticPlan, renderer renderer.Renderer) (
 			return nil, err
 		}
 	}
-	if plan.RankedSet != nil {
-		ranked, err := BuildSQLPlan(plan.RankedSet, renderer)
+	for _, input := range plan.Inputs {
+		inner, err := BuildSQLPlan(input.Query, renderer)
 		if err != nil {
 			return nil, err
 		}
-		if err := bindRankedSet(physical, ranked, plan.RankedSet.Groups[0].Name); err != nil {
+		if err := bindFilterQuery(physical, inner, input); err != nil {
 			return nil, err
 		}
 	}
@@ -357,7 +357,7 @@ func normalizedSQLPlanExpressionDialect(expressionDialect, targetDialect string)
 
 func predicateValues(op query.FilterOperator, value any) ([]any, error) {
 	switch op {
-	case query.FilterIsNull, query.FilterIsNotNull, query.FilterInRankedSet:
+	case query.FilterIsNull, query.FilterIsNotNull, query.FilterInRankedSet, query.FilterPartition:
 		return nil, nil
 	case query.FilterIN, query.FilterNotIn:
 		values, err := normalizeSliceValue(value)

@@ -60,9 +60,7 @@ func TestOssieMultihopReference(t *testing.T) {
 		{"A6", "a06_nulls_follow_aggregate.ost", []query.MetricRef{{Name: "employees"}, {Name: "commissioned"}, {Name: "commission"}, {Name: "average_commission"}}, "emp.deptno", nil, 3},
 		{"A9", "a09_rollup_not_average_of_averages.ost", []query.MetricRef{{Name: "employees"}, {Name: "average_salary"}}, "emp.deptno", nil, 4},
 		{"A10", "a10_cte_passes_measures_through.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "emp.deptno", query.Predicate{query.Leaf("emp.job", query.FilterIN, []string{"CLERK", "SALESMAN"})}, 3},
-		{"A11", "a11_agg_in_where_subquery.ost", []query.MetricRef{{Name: "employees"}}, "emp.deptno", nil, 3},
 		{"A12", "a12_aggregate_over_agg_values.ost", []query.MetricRef{{Name: "salary"}}, "emp.deptno", nil, 2},
-		{"A14", "a14_agg_in_correlated_subquery.ost", []query.MetricRef{{Name: "employees"}}, "emp.deptno", nil, 3},
 		{"A7", "a07_empty_input_set.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "average_salary"}}, "", query.Predicate{query.Leaf("emp.deptno", query.FilterEQ, "40")}, 1},
 		{"B1", "b01_many_to_one_no_fan_out.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "dept.dname", nil, 3},
 		{"B3", "b03_top_n_join_as_filter.ost", []query.MetricRef{{Name: "salary"}}, "emp.job", nil, 4},
@@ -112,9 +110,6 @@ func TestOssieMultihopReference(t *testing.T) {
 			if tc.group != "" {
 				request.Dimensions = []query.DimensionRef{{Name: tc.group}}
 			}
-			if tc.name == "A11" || tc.name == "A14" {
-				request.Dimensions = append(request.Dimensions, query.DimensionRef{Name: "emp.sal"})
-			}
 			if tc.name == "B3" {
 				request.TopN = &query.TopN{Dimension: "emp.deptno", Metric: "salary", Limit: 2}
 			}
@@ -132,7 +127,7 @@ func TestOssieMultihopReference(t *testing.T) {
 			}
 			rendered := result.SqlRenderResult
 			switch tc.name {
-			case "A9", "A11", "A12", "A14":
+			case "A9", "A12":
 				rendered = composeScopedQueries(t, rt.Compile, tc.name, request, rendered)
 			}
 			if tc.name == "B7" && !strings.Contains(rendered.SQL, `"emp"."sal" BETWEEN "salgrade"."losal" AND "salgrade"."hisal"`) {

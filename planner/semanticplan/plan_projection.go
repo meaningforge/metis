@@ -104,8 +104,8 @@ func projectSemanticPlan(p *projector, plan *SemanticPlan) {
 		if plan.PolicyScope != "" {
 			p.text("policy_scope", plan.PolicyScope)
 		}
-		if plan.RankedSet != nil {
-			p.node("ranked_set", func() { projectSemanticPlan(p, plan.RankedSet) })
+		for _, input := range plan.Inputs {
+			p.node(string(input.Kind), func() { projectSemanticPlan(p, input.Query) })
 		}
 		projectModelRef(p, "model", plan.Model)
 		projectDatasetRef(p, "root", plan.Root)

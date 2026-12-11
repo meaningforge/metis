@@ -12,7 +12,10 @@ func ClonePlan(input *SemanticPlan) *SemanticPlan {
 	}
 
 	plan := *input
-	plan.RankedSet = ClonePlan(input.RankedSet)
+	plan.Inputs = nil
+	for _, child := range input.Inputs {
+		plan.Inputs = append(plan.Inputs, query.Input[*SemanticPlan]{Kind: child.Kind, Query: ClonePlan(child.Query)})
+	}
 	plan.Joins = append([]Join(nil), input.Joins...)
 	plan.Projections = append([]Projection(nil), input.Projections...)
 	for i := range plan.Projections {

@@ -171,7 +171,7 @@ func (state renderState) renderBlockBody(behavior Behavior, block sqlplan.QueryB
 		b.WriteString("\n")
 	}
 
-	if len(block.Predicates) > 0 || len(block.BooleanPredicates) > 0 || len(block.RelationshipExistence) > 0 || len(block.Membership) > 0 {
+	if len(block.Predicates) > 0 || len(block.BooleanPredicates) > 0 || len(block.RelationshipExistence) > 0 || len(block.SubqueryPredicates) > 0 {
 		b.WriteString("WHERE ")
 		wrote := false
 		for i, predicate := range block.Predicates {
@@ -204,7 +204,7 @@ func (state renderState) renderBlockBody(behavior Behavior, block sqlplan.QueryB
 			params = append(params, values...)
 			wrote = true
 		}
-		for _, m := range block.Membership {
+		for _, m := range block.SubqueryPredicates {
 			left, err := RenderExpression(behavior, m.Left)
 			if err != nil {
 				return "", nil, err
@@ -217,7 +217,23 @@ func (state renderState) renderBlockBody(behavior Behavior, block sqlplan.QueryB
 				b.WriteString(" AND ")
 			}
 			alias := behavior.QuoteIdentifier(m.Input)
-			b.WriteString(left + " IN (SELECT " + alias + "." + behavior.QuoteIdentifier(m.Column) + " FROM " + relation + " AS " + alias + ")")
+			op := "IN"
+			if m.Operator != query.FilterIN {
+				var ok bool
+				op, ok = m.Operator.ComparisonSQL()
+				if !ok {
+					return "", nil, fmt.Errorf("unsupported subquery operator %q", m.Operator)
+				}
+			}
+			b.WriteString(left + " " + op + " (SELECT " + alias + "." + behavior.QuoteIdentifier(m.Column) + " FROM " + relation + " AS " + alias)
+			if m.OuterKey != nil {
+				outerKey, err := RenderExpression(behavior, m.OuterKey)
+				if err != nil {
+					return "", nil, err
+				}
+				b.WriteString(" WHERE " + alias + "." + behavior.QuoteIdentifier(m.InnerKey) + " = " + outerKey)
+			}
+			b.WriteString(")")
 			params = append(params, values...)
 			wrote = true
 		}

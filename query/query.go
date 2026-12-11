@@ -29,6 +29,8 @@ type FilterOperator string
 const (
 	// FilterInRankedSet is the resolver's row-membership predicate for TopN.
 	// Public requests supply a top_n specification with both the key and score.
+	FilterThreshold   FilterOperator = "metric_threshold"
+	FilterPartition   FilterOperator = "threshold_partition"
 	FilterInRankedSet FilterOperator = "in_ranked_set"
 	FilterEQ          FilterOperator = "eq"
 	FilterNEQ         FilterOperator = "neq"
@@ -163,16 +165,68 @@ func (n *TopN) UnmarshalJSON(data []byte) error {
 	return strictUnmarshal(data, (*fields)(n))
 }
 
+// Input describes a separately evaluated relation used by an enclosing query.
+type InputKind string
+
+const (
+	RankedMembers   InputKind = "ranked_members"
+	MetricThreshold InputKind = "metric_threshold"
+)
+
+type Input[T any] struct {
+	Kind  InputKind
+	Query T
+}
+
+// MetricComparison compares each source row to a metric over an independent population.
+// PartitionBy correlates that population to the outer row using ordinary SQL equality.
+type MetricComparison struct {
+	Field       string         `json:"field"`
+	Operator    FilterOperator `json:"operator"`
+	Metric      string         `json:"metric"`
+	PartitionBy string         `json:"partition_by,omitempty"`
+}
+
+func (c *MetricComparison) UnmarshalJSON(data []byte) error {
+	type fields MetricComparison
+	return strictUnmarshal(data, (*fields)(c))
+}
+func (c MetricComparison) ThresholdQuery(project, model string) SemanticQuery {
+	q := SemanticQuery{Project: project, Model: model, Metrics: []MetricRef{{Name: c.Metric}}}
+	if c.PartitionBy != "" {
+		q.Dimensions = []DimensionRef{{Name: c.PartitionBy}}
+	}
+	return q
+}
+func (op FilterOperator) ComparisonSQL() (string, bool) {
+	switch op {
+	case FilterEQ:
+		return "=", true
+	case FilterNEQ:
+		return "<>", true
+	case FilterLT:
+		return "<", true
+	case FilterLTE:
+		return "<=", true
+	case FilterGT:
+		return ">", true
+	case FilterGTE:
+		return ">=", true
+	}
+	return "", false
+}
+
 type SemanticQuery struct {
-	TopN       *TopN          `json:"top_n,omitempty"`
-	Project    string         `json:"project"`
-	Model      string         `json:"model"`
-	Intent     QueryIntent    `json:"intent,omitempty"`
-	Metrics    []MetricRef    `json:"metrics,omitempty"`
-	Dimensions []DimensionRef `json:"dimensions,omitempty"`
-	Filters    Predicate      `json:"filters,omitempty"`
-	OrderBy    []OrderBy      `json:"order_by,omitempty"`
-	Limit      *int           `json:"limit,omitempty"`
+	MetricComparison *MetricComparison `json:"metric_comparison,omitempty"`
+	TopN             *TopN             `json:"top_n,omitempty"`
+	Project          string            `json:"project"`
+	Model            string            `json:"model"`
+	Intent           QueryIntent       `json:"intent,omitempty"`
+	Metrics          []MetricRef       `json:"metrics,omitempty"`
+	Dimensions       []DimensionRef    `json:"dimensions,omitempty"`
+	Filters          Predicate         `json:"filters,omitempty"`
+	OrderBy          []OrderBy         `json:"order_by,omitempty"`
+	Limit            *int              `json:"limit,omitempty"`
 }
 
 // UnmarshalJSON keeps physical output selection outside semantic identity.
@@ -185,7 +239,7 @@ func (q *SemanticQuery) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return err
 	}
-	allowed := map[string]bool{"project": true, "model": true, "intent": true, "metrics": true, "dimensions": true, "filters": true, "order_by": true, "limit": true, "top_n": true}
+	allowed := map[string]bool{"project": true, "model": true, "intent": true, "metrics": true, "dimensions": true, "filters": true, "order_by": true, "limit": true, "top_n": true, "metric_comparison": true}
 	for field := range fields {
 		if !allowed[field] {
 			return fmt.Errorf("semantic query contains unknown field %q", field)
