@@ -381,7 +381,7 @@ func validateExpr(expr Expr, aliases map[string]bool, rendererDialect string) er
 	case ParenthesizedExpr:
 		return validateExpr(value.Expr, aliases, rendererDialect)
 	case CastExpr:
-		if value.Type != CastDecimal20Scale12 && value.Type != CastDecimal38Scale18 {
+		if value.Type != CastDouble && value.Type != CastDecimal20Scale12 && value.Type != CastDecimal38Scale18 {
 			return fmt.Errorf("unsupported cast type %q", value.Type)
 		}
 		return validateExpr(value.Expr, aliases, rendererDialect)

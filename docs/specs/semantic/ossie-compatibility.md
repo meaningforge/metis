@@ -99,8 +99,8 @@ A query filter on a scoped measure runs after aggregation at the requested
 grain. For measures from different tables, the filter uses the aligned values:
 an absent COUNT contributes zero, and an absent SUM or AVG is NULL. A measure used
 only for filtering can be omitted from the result columns. Ordering and limit
-apply to the surviving groups. Advanced metric compositions with fanout remain
-outside this subset.
+apply to the surviving groups. The floating-point ratio below can combine two
+scoped measures after each branch has finished aggregating.
 
 This implements the row identity rule from the upstream relational interface
 within Métis semantic queries. See [Ossie relational semantics, sections 8–9](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/core-spec/relational_semantics.md).
@@ -118,7 +118,7 @@ runtime consumes after migration.
 
 With `OSSIE_GIT_DIR` pointing to an Apache Ossie Git object database containing
 the pinned 0.3 revision, run
-`CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run 'TestOssieMultihopReference|TestSalaryRangeScopedAggregates|TestScopedAggregateAcrossTwoFanouts|TestScopedAggregateEmployeeRoles|TestScopedOuterJoinTotalsWithoutMatches' -count=1`.
+`CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run 'TestOssieMultihopReference|TestSalaryRangeScopedAggregates|TestScopedAggregateAcrossTwoFanouts|TestScopedAggregateEmployeeRoles|TestScopedOuterJoinTotalsWithoutMatches|TestScopedPayrollAcrossFanouts' -count=1`.
 The upstream comparison executes the Métis query and the pinned reference SQL
 on the same SCOTT data, checking every row and its multiplicity.
 [A06](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/a06_nulls_follow_aggregate.ost)
@@ -206,6 +206,46 @@ sum of ages is NULL. The same cases cover employees and managers in B09–B12.
 See the upstream [left](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b10_left_join_null_padding.ost),
 [right](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b11_right_join_keeps_non_managers.ost)
 and [full outer join](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b12_full_join_each_row_once.ost) cases.
+
+### Payroll per department and empty department groups
+
+A 0.3 model can declare a floating-point ratio of two dataset measures. For
+example, the SCOTT fixture defines the following metric.
+
+```yaml
+- name: salary_per_department
+  datatype: Float
+  expression: {sql: CAST(AGG(emp.sum_sal) AS DOUBLE) / AGG(dept.dept_count)}
+```
+
+Select the metric by name in a structured query. The numerator sums each
+employee's salary once per output group. The denominator counts each department
+once in that group. Dividing the completed aggregates also works when the
+request returns only the ratio.
+
+| Ossie case | Structured query population | Departments | Employees | Payroll | Payroll per department |
+| --- | --- | ---: | ---: | ---: | ---: |
+| B14 | Require both `dept.deptno` and `emp.empno` with `is_not_null` | 3 | 14 | 29,025 | 9,675 |
+| B15 | Require only `dept.deptno` with `is_not_null` | 4 | 14 | 29,025 | 7,256.25 |
+| B16 | Preserve departments as in B15 and use clerk measures | 4 | 4 | 4,150 | 1,037.50 |
+
+For B16 the fixture models the employee condition in the left join's `ON`
+clause using the METIS pre-aggregation `definition_filter` on the employee
+count and payroll measures. Only employees whose job is CLERK contribute.
+The department count includes departments with no clerks. Import and export
+preserve the local filter and its effect on direct AGG aliases and ratios.
+
+For B17, group by `dept.dname` and request `employees`, `salary` and
+`average_salary`. Include the metric filter `departments > 0` to retain every
+group supplied by the department table, including groups with no employee
+rows. The department count can stay out of the projection. OPERATIONS returns
+0 employees, NULL payroll and NULL average salary. An employee earning zero
+contributes to headcount and yields zero payroll in an otherwise empty group.
+
+The four pinned reference queries cover [matched departments](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b14_ratio_across_relations.ost),
+[all departments](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b15_left_join_changes_ratio.ost),
+[clerk payroll](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b16_on_filter_keeps_left_rows.ost)
+and [grouped empty inputs](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b17_left_join_empty_group.ost).
 
 ## Reproducing the dbt revenue case
 

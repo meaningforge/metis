@@ -33,6 +33,16 @@ const aggregateColumn = `(?:([a-z_][a-z0-9_]*)\.)?([a-z_][a-z0-9_]*)`
 var simpleColumnAggregate = regexp.MustCompile(`^(SUM|COUNT)\(` + aggregateColumn + `\)$`)
 var floatingAverage = regexp.MustCompile(`^AVG\(CAST\(` + aggregateColumn + ` AS DOUBLE\)\)$`)
 
+var floatingMetricRatio = regexp.MustCompile(`^CAST\(([a-z_][a-z0-9_]*) AS DOUBLE\) / ([a-z_][a-z0-9_]*)$`)
+
+func ParseFloatingMetricRatio(sql string) (numerator, denominator string, ok bool) {
+	m := floatingMetricRatio.FindStringSubmatch(sql)
+	if m == nil {
+		return "", "", false
+	}
+	return m[1], m[2], true
+}
+
 func ParseColumnAggregate(sql string) (ColumnAggregate, bool) {
 	if m := simpleColumnAggregate.FindStringSubmatch(sql); m != nil {
 		return ColumnAggregate{Function: m[1], Dataset: m[2], Column: m[3]}, true

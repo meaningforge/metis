@@ -52,6 +52,7 @@ func TestOssieMultihopReference(t *testing.T) {
 	rt := scopedRuntime(t, raw, path)
 	reportAndManager := []query.MetricRef{{Name: "reports"}, {Name: "report_salary"}, {Name: "employees"}, {Name: "salary"}}
 	employeeAndPet := []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "pets"}, {Name: "pet_age"}}
+	payroll := []query.MetricRef{{Name: "departments"}, {Name: "employees"}, {Name: "salary"}, {Name: "salary_per_department"}}
 	for _, tc := range []struct {
 		name, file string
 		metrics    []query.MetricRef
@@ -79,6 +80,10 @@ func TestOssieMultihopReference(t *testing.T) {
 		{"B7", "b07_three_way_join_fan_out.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "departments"}}, "grade", nil, 5},
 		// B08b starts at bonus. Only bonus recipients belong to its population.
 		{"B8b", "b08_many_to_many_chasm_trap.ost", []query.MetricRef{{Name: "salary"}, {Name: "bonuses"}, {Name: "bonus_amount"}, {Name: "pets"}}, "ename", query.Predicate{query.Leaf("bonus.job", query.FilterIsNotNull, nil)}, 2},
+		{"B14", "b14_ratio_across_relations.ost", payroll, "", matchedRows("dept.deptno", "emp.empno"), 1},
+		{"B15", "b15_left_join_changes_ratio.ost", payroll, "", query.Predicate{query.Leaf("dept.deptno", query.FilterIsNotNull, nil)}, 1},
+		{"B16", "b16_on_filter_keeps_left_rows.ost", []query.MetricRef{{Name: "departments"}, {Name: "clerks"}, {Name: "clerk_payroll"}, {Name: "clerk_payroll_per_department"}}, "", query.Predicate{query.Leaf("dept.deptno", query.FilterIsNotNull, nil)}, 1},
+		{"B17", "b17_left_join_empty_group.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "average_salary"}}, "dept.dname", query.Predicate{query.Leaf("departments", query.FilterGT, "0")}, 4},
 		{"B20", "b20_having_on_one_side_measure.ost", []query.MetricRef{{Name: "departments"}}, "emp.job", query.Predicate{query.Leaf("departments", query.FilterGT, "1")}, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -98,6 +103,9 @@ func TestOssieMultihopReference(t *testing.T) {
 			request := query.SemanticQuery{Project: "sales", Model: "scott_model", Metrics: tc.metrics, Filters: tc.filters}
 			if tc.group != "" {
 				request.Dimensions = []query.DimensionRef{{Name: tc.group}}
+			}
+			if tc.name == "B17" {
+				request.OrderBy = []query.OrderBy{{Field: tc.group, Direction: query.SortAsc}}
 			}
 			result, err := rt.Compile.Compile(context.Background(), service.CompileRequest{Query: request, Dialect: "DUCKDB"})
 			if err != nil {

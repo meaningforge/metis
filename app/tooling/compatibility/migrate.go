@@ -101,7 +101,7 @@ func MigrateSimple(raw []byte) ([]byte, error) {
 			}
 		}
 	}
-	if err := translateModel(obj, forward); err != nil {
+	if err := translateModel(obj, forward, scopes); err != nil {
 		return nil, err
 	}
 	var extensions []any
@@ -260,7 +260,7 @@ func reverseRelationship(rel map[string]any) {
 	rel["from_columns"], rel["to_columns"] = rel["to_columns"], rel["from_columns"]
 }
 
-func translateModel(obj map[string]any, forward bool) error {
+func translateModel(obj map[string]any, forward bool, scopes []*metricScopes) error {
 	if err := checkPortableAsset(obj); err != nil {
 		return err
 	}
@@ -300,13 +300,20 @@ func translateModel(obj map[string]any, forward bool) error {
 		}
 		delete(rel, "cardinality") // ManyToOne is the upstream default.
 	}
+	names := scopedMetricNames(scopes)
 	for _, m := range rows(obj, "metrics") {
-		if err := checkPortableAsset(m); err != nil {
+		_, scoped := names[m["name"].(string)]
+		if err := checkMetricAsset(m, scoped, forward); err != nil {
 			return err
 		}
 		sql, err := translateExpression(m, forward)
 		if err != nil {
 			return err
+		}
+		if ratio, err := translateRatio(m, sql, names, forward); err != nil {
+			return err
+		} else if ratio {
+			continue
 		}
 		agg, ok := ossie.ParseColumnAggregate(sql)
 		if !ok || agg.Dataset == "" {

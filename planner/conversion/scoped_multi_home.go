@@ -4,14 +4,31 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/meaningforge/metis/ossie"
 	"github.com/meaningforge/metis/planner/semanticplan"
 	"github.com/meaningforge/metis/sqlplan"
 )
 
-func multipleScopedHomes(nodes []semanticplan.SemanticPlanNode) bool {
+// A ratio of scoped inputs divides completed aggregates at the output grain.
+func scopedRatio(node semanticplan.SemanticPlanNode) (string, string, bool) {
+	switch node.(type) {
+	case semanticplan.JoinAggregatesNode, semanticplan.CrossJoinAggregatesNode, semanticplan.PostAggregateNode:
+		_, resolved, ok := semanticplan.NodeMetricExpression(node)
+		if ok && resolved.IsResolved() {
+			return ossie.ParseFloatingMetricRatio(resolved.Source)
+		}
+	}
+	return "", "", false
+}
+
+func needsScopedAlignment(nodes []semanticplan.SemanticPlanNode) bool {
 	var first string
-	var multiple bool
+	align := false
 	for _, node := range nodes {
+		if _, _, ok := scopedRatio(node); ok {
+			align = true
+			continue
+		}
 		s, ok := node.(semanticplan.SourceAggregateNode)
 		if !ok || s.Source.ScopedAggregation == "" {
 			return false
@@ -19,11 +36,10 @@ func multipleScopedHomes(nodes []semanticplan.SemanticPlanNode) bool {
 		if first == "" {
 			first = s.Source.Root.Name
 		}
-		if s.Source.Root.Name != first {
-			multiple = true
-		}
+		_, filtered, _ := ossie.MetricDefinitionFilter(s.Metric)
+		align = align || s.Source.Root.Name != first || filtered
 	}
-	return multiple
+	return align
 }
 
 // Evaluate each home scan at the requested grain before aligning its measures.
@@ -33,10 +49,12 @@ func scopedHomeOutputSQLPlan(plan *semanticplan.SemanticPlan, dialect string) (*
 	if plan.DenseCalendar != nil || plan.CustomDenseCalendar != nil || len(plan.RelationshipExistence) > 0 {
 		return nil, scopedShapeError()
 	}
-	var homes []string
-	nodesByHome := map[string][]semanticplan.SemanticPlanNode{}
-	scans := map[string]string{}
+	var scans []string
+	nodesByScan := map[string][]semanticplan.SemanticPlanNode{}
 	for _, node := range plan.Nodes {
+		if _, _, ok := scopedRatio(node); ok {
+			continue
+		}
 		source, ok := node.(semanticplan.SourceAggregateNode)
 		if !ok || source.Source.ScopedAggregation == "" {
 			return nil, scopedShapeError()
@@ -49,24 +67,21 @@ func scopedHomeOutputSQLPlan(plan *semanticplan.SemanticPlan, dialect string) (*
 		if err != nil {
 			return nil, err
 		}
-		home := work.Root.Name
-		previous, exists := scans[home]
-		if exists && id != previous {
-			return nil, scopedShapeError()
+		// Filtered and unfiltered measures can share a home while requiring
+		// different input rows.
+		key := work.Root.Name + ":" + id
+		if _, exists := nodesByScan[key]; !exists {
+			scans = append(scans, key)
 		}
-		if !exists {
-			homes = append(homes, home)
-			scans[home] = id
-		}
-		nodesByHome[home] = append(nodesByHome[home], node)
+		nodesByScan[key] = append(nodesByScan[key], node)
 	}
-	slices.Sort(homes)
+	slices.Sort(scans)
 	outputs := map[string]sqlplan.Expr{}
 	root := sqlplan.QueryBlock{ID: "root"}
 	var blocks []sqlplan.QueryBlock
 	var relations []string
-	for i, home := range homes {
-		nodes := nodesByHome[home]
+	for i, key := range scans {
+		nodes := nodesByScan[key]
 		alias := fmt.Sprintf("home_%d", i)
 		var branch sqlplan.QueryBlock
 		if scopedAdmission(nodes[0]) == nil {
@@ -114,6 +129,19 @@ func scopedHomeOutputSQLPlan(plan *semanticplan.SemanticPlan, dialect string) (*
 	}
 	for _, group := range plan.Groups {
 		outputs[group.Name] = coalescedSQLPlanColumn(relations, group.Name)
+	}
+	for _, node := range plan.Nodes {
+		numerator, denominator, ok := scopedRatio(node)
+		if !ok {
+			continue
+		}
+		if outputs[numerator] == nil || outputs[denominator] == nil {
+			return nil, scopedShapeError()
+		}
+		outputs[node.NodeBase().ID] = sqlplan.ParenthesizedExpr{Expr: sqlplan.BinaryExpr{
+			Left:     sqlplan.CastExpr{Expr: outputs[numerator], Type: sqlplan.CastDouble},
+			Operator: "/", Right: outputs[denominator],
+		}}
 	}
 	// The same expression drives projection, sorting and filtering. In
 	// particular, a missing COUNT branch has value zero after alignment.

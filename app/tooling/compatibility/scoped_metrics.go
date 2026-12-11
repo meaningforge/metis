@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -57,8 +58,15 @@ func flattenHomeMetrics(model, ds map[string]any) (*metricScopes, error) {
 	}
 	locals := map[string]map[string]any{}
 	for _, m := range rows(ds, "metrics") {
+		filter, err := takeScopedDefinitionFilter(m, false)
+		if err != nil {
+			return nil, err
+		}
 		if err := checkPortableAsset(m); err != nil {
 			return nil, err
+		}
+		if filter != nil {
+			m["custom_extensions"] = filter
 		}
 		name := m["name"].(string)
 		target := dataset + "__" + name
@@ -105,6 +113,9 @@ func flattenHomeMetrics(model, ds map[string]any) (*metricScopes, error) {
 		}
 		if local["datatype"] != m["datatype"] {
 			return nil, fmt.Errorf("AGG alias %v must match its measure's output type", m["name"])
+		}
+		if filter := local["custom_extensions"]; filter != nil {
+			m["custom_extensions"] = filter
 		}
 		meta.Refs[m["name"].(string)] = ref[2]
 		m["expression"] = maps.Clone(local["expression"].(map[string]any))
@@ -220,6 +231,10 @@ func (s metricScopes) restore(model map[string]any) error {
 		if scopedNames[alias] || m == nil || local == nil || portableSQL(m) != portableSQL(local) || m["datatype"] != local["datatype"] {
 			return fmt.Errorf("AGG alias %s diverged from scoped metric %s", alias, name)
 		}
+		if !reflect.DeepEqual(m["nonportable_extensions"], local["nonportable_extensions"]) {
+			return fmt.Errorf("AGG alias %s has a different definition filter from its scoped metric", alias)
+		}
+		delete(m, "nonportable_extensions")
 		m["expression"] = map[string]any{"sql": "AGG(" + s.Dataset + "." + name + ")"}
 	}
 	var root []any
