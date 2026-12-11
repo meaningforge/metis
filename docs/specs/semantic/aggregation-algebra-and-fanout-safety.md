@@ -52,7 +52,11 @@ Ordinary Ossie relationships lower to inner joins and do not declare
 referential totality. Consequently, `join_rows` is normally
 `UNPROVEN / inner_join_totality_unproven`, even when the target key is unique.
 Target uniqueness proves only that a traversal cannot duplicate a source row;
-it does not prove that every source row has a match.
+it does not prove that every source row has a match. For scoped measures,
+`preserve_metric_rows` uses left joins on forward unique dimension paths.
+Here the join itself supplies the `left_lookup_preserves_rows` proof. A
+row-access restriction on the joined dataset requires a visible match and
+restores the inner join and its population evidence.
 
 Metis admits one deliberately narrow fan-out shape. A single relationship may
 fan out when all of the following are planner-proven:

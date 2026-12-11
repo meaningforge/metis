@@ -295,6 +295,7 @@ type AgentOrderByParam struct {
 // AgentCompileRequest keeps semantic intent compact. Dialect selects the
 // compile-only physical SQL output and never describes runtime placement.
 type AgentCompileRequest struct {
+	PreserveMetricRows      bool                    `json:"preserve_metric_rows,omitempty" jsonschema:"Keep scoped metric rows when a unique dimension lookup has no match."`
 	IncludeTotal            bool                    `json:"include_total,omitempty"`
 	MetricRows              []query.MetricRow       `json:"metric_rows,omitempty" jsonschema:"Labeled numeric metric rows, optionally averaged over a dimension. An alternative to output_metrics."`
 	MetricComparison        *query.MetricComparison `json:"metric_comparison,omitempty" jsonschema:"Compare a row dimension to a metric globally or within a partition dimension."`
@@ -314,6 +315,7 @@ type AgentCompileRequest struct {
 // has no dialect or physical placement fields because a project's configured
 // DataSource type selects the Backend and its Renderer.
 type AgentQueryMetricsRequest struct {
+	PreserveMetricRows      bool                    `json:"preserve_metric_rows,omitempty" jsonschema:"Keep scoped metric rows when a unique dimension lookup has no match."`
 	IncludeTotal            bool                    `json:"include_total,omitempty"`
 	MetricRows              []query.MetricRow       `json:"metric_rows,omitempty" jsonschema:"Labeled numeric metric rows, optionally averaged over a dimension. An alternative to output_metrics."`
 	MetricComparison        *query.MetricComparison `json:"metric_comparison,omitempty" jsonschema:"Compare a row dimension to a metric globally or within a partition dimension."`
@@ -1458,6 +1460,7 @@ func (s *AgentSemanticService) buildCompileRequestContext(ctx context.Context, r
 		}
 		semanticQuery.TopN = &n
 	}
+	semanticQuery.PreserveMetricRows = req.PreserveMetricRows
 	semanticQuery.IncludeTotal = req.IncludeTotal
 	if req.MetricRows != nil {
 		for _, row := range req.MetricRows {
@@ -1527,7 +1530,7 @@ func (s *AgentSemanticService) buildCompileRequestContext(ctx context.Context, r
 // normalization as compile_sql while intentionally supplying no dialect.
 func (s *AgentSemanticService) BuildQueryMetricsRequestContext(ctx context.Context, req AgentQueryMetricsRequest) (QueryMetricsRequest, error) {
 	compiled, err := s.buildCompileRequestContext(ctx, AgentCompileRequest{
-		IncludeTotal: req.IncludeTotal, MetricRows: req.MetricRows, MetricComparison: req.MetricComparison, TopN: req.TopN,
+		PreserveMetricRows: req.PreserveMetricRows, IncludeTotal: req.IncludeTotal, MetricRows: req.MetricRows, MetricComparison: req.MetricComparison, TopN: req.TopN,
 		ProjectID:               req.ProjectID,
 		Model:                   req.Model,
 		OutputMetrics:           req.OutputMetrics,
@@ -1562,8 +1565,8 @@ func agentModelDetail(name string, model *manifest.ModelIndex) AgentModelDetail 
 		for metric := range model.Metrics {
 			detail.Metrics = append(detail.Metrics, metric)
 		}
-		for qualified, handle := range model.Fields {
-			if handle != nil && handle.Field != nil && handle.Field.Dimension != nil {
+		for qualified := range model.Fields {
+			if len(model.Dimensions[qualified]) != 0 {
 				detail.Dimensions = append(detail.Dimensions, qualified)
 			}
 		}
@@ -1675,7 +1678,7 @@ func modelScopedDimensions(project *manifest.ProjectIndex, modelName string, sea
 	sort.Strings(fieldNames)
 	for _, qualified := range fieldNames {
 		handle := model.Fields[qualified]
-		if handle == nil || handle.Field == nil || handle.Field.Dimension == nil {
+		if handle == nil || handle.Field == nil || len(model.Dimensions[qualified]) == 0 {
 			continue
 		}
 		if len(visible) > 0 && visible[0] != nil && !visible[0](qualified, handle) {
@@ -1809,8 +1812,8 @@ func (s *AgentSemanticService) resolvedProjectID(name string) string {
 	return strings.TrimSpace(resolved)
 }
 
-func (s *AgentSemanticService) visibleDimension(ctx context.Context, projectID, modelName, _ string, model *manifest.ModelIndex, handle *manifest.FieldHandle, action ProjectAction) bool {
-	if s == nil || s.discovery == nil || model == nil || handle == nil || handle.Field == nil || handle.Field.Dimension == nil {
+func (s *AgentSemanticService) visibleDimension(ctx context.Context, projectID, modelName, qualified string, model *manifest.ModelIndex, handle *manifest.FieldHandle, action ProjectAction) bool {
+	if s == nil || s.discovery == nil || model == nil || handle == nil || handle.Field == nil || len(model.Dimensions[qualified]) == 0 {
 		return false
 	}
 	dataset := model.Datasets[handle.Dataset]
@@ -2046,8 +2049,8 @@ func resolveAgentDimensionRef(project *manifest.ProjectIndex, raw string) (strin
 	if !ok {
 		return "", "", nil, agentDimensionNotFoundError(raw)
 	}
-	handle := project.Models[model].Fields[qualified]
-	if handle == nil || handle.Field == nil || handle.Field.Dimension == nil {
+	handle, err := project.Models[model].Dimension(qualified)
+	if err != nil || handle == nil || handle.Field == nil || qualified != handle.Dataset+"."+handle.Field.Name {
 		return "", "", nil, agentDimensionNotFoundError(raw)
 	}
 	return model, qualified, handle, nil
@@ -2156,7 +2159,7 @@ func validateAgentGroupBy(modelName string, model *manifest.ModelIndex, qualifie
 		return &serrors.Error{Code: serrors.ErrModelNotFound, Message: "model not found", Details: map[string]any{"model": modelName}}
 	}
 	handle := model.Fields[qualified]
-	if handle == nil || handle.Field == nil || handle.Field.Dimension == nil {
+	if handle == nil || handle.Field == nil || len(model.Dimensions[qualified]) == 0 {
 		return agentDimensionNotFoundError(requested.Name)
 	}
 	actualType := AgentGroupByDimension

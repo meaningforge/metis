@@ -24,6 +24,7 @@ const (
 type PopulationPreservationProof string
 
 const (
+	PopulationProofLeftLookup                PopulationPreservationProof = "left_lookup_preserves_rows"
 	PopulationProofInnerJoinTotalityUnproven PopulationPreservationProof = "inner_join_totality_unproven"
 	PopulationProofRootDatasetOwned          PopulationPreservationProof = "root_dataset_owned"
 	PopulationProofJoinedDatasetDependent    PopulationPreservationProof = "joined_dataset_dependent"
@@ -98,7 +99,7 @@ func validPopulationPreservationProof(e PopulationPreservationObligationEvidence
 	switch e.Obligation {
 	case PopulationPreservationJoinRows:
 		return (e.Status == PopulationPreservationUnproven && e.Proof == PopulationProofInnerJoinTotalityUnproven) ||
-			(e.Status == PopulationPreservationProven && e.Proof == PopulationProofJoinedFilterMembership)
+			(e.Status == PopulationPreservationProven && (e.Proof == PopulationProofJoinedFilterMembership || e.Proof == PopulationProofLeftLookup))
 	case PopulationPreservationFilterPlacement:
 		return (e.Status == PopulationPreservationProven && (e.Proof == PopulationProofRootDatasetOwned || e.Proof == PopulationProofJoinedFilterMembership)) ||
 			(e.Status == PopulationPreservationUnproven && e.Proof == PopulationProofJoinedDatasetDependent)

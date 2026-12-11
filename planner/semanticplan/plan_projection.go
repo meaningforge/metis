@@ -187,6 +187,9 @@ func projectDatasetRef(p *projector, name string, dataset DatasetRef) {
 }
 func projectJoin(p *projector, join Join) {
 	p.node("join", func() {
+		if join.PreserveUnmatched {
+			p.text("unmatched", "preserve")
+		}
 		projectRelationPolicy(p, join.Policy)
 		projectRelationship(p, "relationship", join.Relationship)
 		projectTemporalSpec(p, "temporal", join.Temporal)

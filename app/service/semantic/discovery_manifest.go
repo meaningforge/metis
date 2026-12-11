@@ -227,7 +227,7 @@ func (s *DiscoveryService) getModel(ctx context.Context, project, name string) (
 		hiddenFields := make(map[string]struct{})
 		for fieldIndex := range dataset.Fields {
 			field := &dataset.Fields[fieldIndex]
-			if field.Dimension != nil && !s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetDimension, dimensionAssetRef(name, dataset.Name, field.Name), field.CustomExtensions) {
+			if len(idx.Dimensions[dataset.Name+"."+field.Name]) != 0 && !s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetDimension, dimensionAssetRef(name, dataset.Name, field.Name), field.CustomExtensions) {
 				hiddenFields[field.Name] = struct{}{}
 				continue
 			}
@@ -373,7 +373,7 @@ func (s *DiscoveryService) getMetricDimensions(ctx context.Context, project, mod
 	dimensionLoop:
 		for i := range dataset.Fields {
 			field := &dataset.Fields[i]
-			if field.Dimension == nil {
+			if len(idx.Dimensions[datasetName+"."+field.Name]) == 0 {
 				continue
 			}
 			if !s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetDimension, dimensionAssetRef(model, datasetName, field.Name), field.CustomExtensions) {
@@ -468,7 +468,7 @@ func (s *DiscoveryService) visibleRelationship(ctx context.Context, project stri
 		if rel.Between || rel.ManyToMany {
 			for _, column := range endpoint.columns {
 				h := idx.Fields[ds.Name+"."+column]
-				if h == nil || (h.Field.Dimension != nil && !s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetDimension, dimensionAssetRef(model, ds.Name, column), h.Field.CustomExtensions)) {
+				if h == nil || (len(idx.Dimensions[ds.Name+"."+column]) != 0 && !s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetDimension, dimensionAssetRef(model, ds.Name, column), h.Field.CustomExtensions)) {
 					return false
 				}
 			}

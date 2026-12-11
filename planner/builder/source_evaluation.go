@@ -118,7 +118,8 @@ func resolveMetricSourceRoot(model *manifest.ModelIndex, metricName string, data
 // PlanSourceEvaluation builds the source root, relationship path, and
 // population-preservation evidence for one source metric. It does not inspect
 // metric dependency topology or select a renderer.
-func PlanSourceEvaluation(model *manifest.ModelIndex, metricName string, resolved expression.ResolvedExpression, requirement SourceRequirement, groups []semanticplan.GroupBy, predicates []semanticplan.Predicate) (string, []semanticplan.Join, []string, []semanticplan.PopulationPreservationEvidence, error) {
+func PlanSourceEvaluation(q *resolver.SemanticQuerySpec, metricName string, resolved expression.ResolvedExpression, requirement SourceRequirement, groups []semanticplan.GroupBy, predicates []semanticplan.Predicate) (string, []semanticplan.Join, []string, []semanticplan.PopulationPreservationEvidence, error) {
+	model := q.Model
 	if len(requirement.Datasets) == 0 {
 		return "", nil, nil, nil, &serrors.Error{Code: serrors.ErrInternalInvariant, Message: "source metric has no dataset", Details: map[string]any{"metric": metricName}}
 	}
@@ -157,11 +158,19 @@ func PlanSourceEvaluation(model *manifest.ModelIndex, metricName string, resolve
 		joins[i].FromSource = from.Source
 		joins[i].ToSource = to.Source
 	}
+	admission := scopedFanoutAdmission(model, requirement.Root, metricName, resolved, joins)
+	if q.PreserveMetricRows && len(joins) > 0 {
+		if admission == nil || !onlyDimensionLookups(model, joins) {
+			return "", nil, nil, nil, &serrors.Error{Code: serrors.ErrInvalidQuery, Message: "preserve_metric_rows requires a scoped measure and forward many-to-one dimension lookups", Details: map[string]any{"metric": metricName}}
+		}
+		for i := range joins {
+			joins[i].PreserveUnmatched = true
+		}
+	}
 	evidence, err := derivePopulationPreservationEvidence(model.Datasets, requirement.Root, requirement.Datasets, groups, predicates, joins)
 	if err != nil {
 		return "", nil, nil, nil, err
 	}
-	admission := scopedFanoutAdmission(model, requirement.Root, metricName, resolved, joins)
 	for i := range joins {
 		if admission != nil && evidence[i].Multiplicity == semanticplan.RelationshipMayFanout {
 			evidence[i].Admission = admission.Clone()
@@ -194,6 +203,18 @@ func scopedFanoutAdmission(model *manifest.ModelIndex, root, metricName string, 
 		Aggregation: fn, DuplicateSensitivity: expression.DuplicateSensitive,
 		HomeKey: append([]string(nil), home.PrimaryKey...), InputColumn: column,
 	}
+}
+
+// In a scoped measure branch, a chain of forward many-to-one lookups
+// supplies dimension values without defining the home population.
+func onlyDimensionLookups(model *manifest.ModelIndex, joins []semanticplan.Join) bool {
+	for _, join := range joins {
+		r := join.Relationship
+		if r == nil || join.FromDataset != r.From || join.Temporal != nil || r.Cross || r.ManyToMany || r.Between || !datasetColumnsAreUnique(model.Datasets[join.ToDataset], r.ToColumns) {
+			return false
+		}
+	}
+	return true
 }
 
 // BuildJoinTree produces a stable root-connected join tree from resolved

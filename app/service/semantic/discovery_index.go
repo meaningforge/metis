@@ -168,7 +168,7 @@ func buildDiscoveryIndex(semanticManifest *manifest.SemanticManifest) (*discover
 				}
 				for fieldIndex := range dataset.Fields {
 					field := &dataset.Fields[fieldIndex]
-					if field.Dimension == nil {
+					if len(model.Dimensions[datasetName+"."+field.Name]) == 0 {
 						continue
 					}
 					qualified := datasetName + "." + field.Name

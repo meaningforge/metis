@@ -162,7 +162,7 @@ func RequiredDataDependencies(q *resolver.SemanticQuerySpec, metrics *evaluation
 					sourceGroups, sourcePredicates = nil, nil
 				}
 				sourcePredicates = append(append([]semanticplan.Predicate(nil), sourcePredicates...), intrinsic...)
-				root, joins, required, _, err := PlanSourceEvaluation(q.Model, node.ID, node.Expression, requirement, sourceGroups, sourcePredicates)
+				root, joins, required, _, err := PlanSourceEvaluation(q, node.ID, node.Expression, requirement, sourceGroups, sourcePredicates)
 				if err != nil {
 					return DataDependencies{}, err
 				}

@@ -219,18 +219,19 @@ func (op FilterOperator) ComparisonSQL() (string, bool) {
 }
 
 type SemanticQuery struct {
-	IncludeTotal     bool              `json:"include_total,omitempty"`
-	MetricRows       []MetricRow       `json:"metric_rows,omitempty"`
-	MetricComparison *MetricComparison `json:"metric_comparison,omitempty"`
-	TopN             *TopN             `json:"top_n,omitempty"`
-	Project          string            `json:"project"`
-	Model            string            `json:"model"`
-	Intent           QueryIntent       `json:"intent,omitempty"`
-	Metrics          []MetricRef       `json:"metrics,omitempty"`
-	Dimensions       []DimensionRef    `json:"dimensions,omitempty"`
-	Filters          Predicate         `json:"filters,omitempty"`
-	OrderBy          []OrderBy         `json:"order_by,omitempty"`
-	Limit            *int              `json:"limit,omitempty"`
+	PreserveMetricRows bool              `json:"preserve_metric_rows,omitempty"`
+	IncludeTotal       bool              `json:"include_total,omitempty"`
+	MetricRows         []MetricRow       `json:"metric_rows,omitempty"`
+	MetricComparison   *MetricComparison `json:"metric_comparison,omitempty"`
+	TopN               *TopN             `json:"top_n,omitempty"`
+	Project            string            `json:"project"`
+	Model              string            `json:"model"`
+	Intent             QueryIntent       `json:"intent,omitempty"`
+	Metrics            []MetricRef       `json:"metrics,omitempty"`
+	Dimensions         []DimensionRef    `json:"dimensions,omitempty"`
+	Filters            Predicate         `json:"filters,omitempty"`
+	OrderBy            []OrderBy         `json:"order_by,omitempty"`
+	Limit              *int              `json:"limit,omitempty"`
 }
 
 // UnmarshalJSON keeps physical output selection outside semantic identity.
@@ -243,7 +244,7 @@ func (q *SemanticQuery) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return err
 	}
-	allowed := map[string]bool{"project": true, "model": true, "intent": true, "metrics": true, "dimensions": true, "filters": true, "order_by": true, "limit": true, "top_n": true, "metric_comparison": true, "include_total": true, "metric_rows": true}
+	allowed := map[string]bool{"project": true, "model": true, "intent": true, "metrics": true, "dimensions": true, "filters": true, "order_by": true, "limit": true, "top_n": true, "metric_comparison": true, "preserve_metric_rows": true, "include_total": true, "metric_rows": true}
 	for field := range fields {
 		if !allowed[field] {
 			return fmt.Errorf("semantic query contains unknown field %q", field)

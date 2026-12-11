@@ -189,6 +189,9 @@ func buildSQLPlanBlockFromQueryShape(shape sqlQueryShape, expressionDialect stri
 			Relation: sourceRelation(semanticplan.DatasetRef{Name: join.ToDataset, Source: join.ToSource, Policy: join.Policy}),
 			Kind:     sqlplan.JoinInner,
 		}
+		if join.PreserveUnmatched {
+			physical.Kind = sqlplan.JoinLeftOuter
+		}
 		if join.Relationship != nil && join.Relationship.Cross {
 			physical.Kind = sqlplan.JoinCross
 		} else {

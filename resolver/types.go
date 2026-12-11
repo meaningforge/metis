@@ -86,11 +86,12 @@ type ResolvedOrderBy struct {
 // resolution. It contains request-specific evidence, never global topology,
 // runtime placement, logical plan shape, or rendered SQL.
 type SemanticQuerySpec struct {
-	ResultSet   *query.ResultSet
-	Inputs      []query.Input[*SemanticQuerySpec]
-	Project     string
-	Model       *manifest.ModelIndex
-	RootDataset string
+	PreserveMetricRows bool
+	ResultSet          *query.ResultSet
+	Inputs             []query.Input[*SemanticQuerySpec]
+	Project            string
+	Model              *manifest.ModelIndex
+	RootDataset        string
 	// Intent is the requested query intent, carried through so planning can
 	// represent it as typed semantic state.
 	//

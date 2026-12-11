@@ -688,6 +688,8 @@ func renderRowNumberExpression(behavior Behavior, e sqlplan.RowNumberExpr) (stri
 
 func renderJoinKeyword(kind sqlplan.JoinKind) string {
 	switch kind {
+	case sqlplan.JoinLeftOuter:
+		return "LEFT JOIN"
 	case sqlplan.JoinFullOuter:
 		return "FULL OUTER JOIN"
 	case sqlplan.JoinCross:

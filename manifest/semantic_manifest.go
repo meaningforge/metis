@@ -66,6 +66,7 @@ func BuildProjectManifestWithAnalyzer(project string, doc *ossie.Document, analy
 			Fields: map[string]*FieldHandle{}, Dimensions: map[string][]*FieldHandle{},
 			Relationships: map[string]*ossie.Relationship{}, MetricAnalyses: map[string]MetricAnalysis{}, MetricDependencies: map[string]MetricDependency{},
 		}
+		scopedFields := ossie.HasMetricScopes(m)
 		for j := range m.Datasets {
 			ds := &m.Datasets[j]
 			idx.Datasets[ds.Name] = ds
@@ -75,6 +76,9 @@ func BuildProjectManifestWithAnalyzer(project string, doc *ossie.Document, analy
 				idx.Fields[ds.Name+"."+f.Name] = h
 				if f.Dimension != nil {
 					idx.Dimensions[f.Name] = append(idx.Dimensions[f.Name], h)
+				}
+				// Ossie wide-table dimensions can name any field by its qualified name.
+				if f.Dimension != nil || scopedFields {
 					idx.Dimensions[ds.Name+"."+f.Name] = []*FieldHandle{h}
 				}
 			}

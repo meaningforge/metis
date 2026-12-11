@@ -66,12 +66,21 @@ type ossieQueryFixture struct {
 
 func newOssieQueryFixture(t *testing.T, dir string) ossieQueryFixture {
 	t.Helper()
+	raw, err := os.ReadFile("testdata/scott_multihop.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newOssieFixture(t, raw, pinnedQueryBlob(t, dir, "scott/scott.sql"))
+}
+
+func newOssieFixture(t *testing.T, raw []byte, seed string) ossieQueryFixture {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "query_scopes.duckdb")
 	db, err := sql.Open("duckdb", path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.Exec(pinnedQueryBlob(t, dir, "scott/scott.sql")); err != nil {
+	if _, err = db.Exec(seed); err != nil {
 		t.Fatal(err)
 	}
 	if err = db.Close(); err != nil {
@@ -82,10 +91,6 @@ func newOssieQueryFixture(t *testing.T, dir string) ossieQueryFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	raw, err := os.ReadFile("testdata/scott_multihop.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
 	binding := duckdbbackend.New()
 	capture := &recordingFactory{Factory: binding.DriverFactory}
 	binding.DriverFactory = capture
@@ -97,14 +102,7 @@ func newOssieQueryFixture(t *testing.T, dir string) ossieQueryFixture {
 // multi-row case orders its groups, so this also checks order and multiplicity.
 func (f ossieQueryFixture) check(t *testing.T, q query.SemanticQuery, reference string, count int) (*service.QueryMetricsResult, string) {
 	t.Helper()
-	f.capture.statements = nil
-	result, err := f.runtime.QueryMetrics.QueryMetrics(context.Background(), service.QueryMetricsRequest{Query: q})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(f.capture.statements) != 1 || strings.Contains(f.capture.statements[0].SQL, ";") {
-		t.Fatalf("expected one SQL statement, got %v", f.capture.statements)
-	}
+	result, statement := f.execute(t, q)
 	if len(result.Rows) != count {
 		t.Fatalf("got %d rows, want %d", len(result.Rows), count)
 	}
@@ -144,6 +142,19 @@ func (f ossieQueryFixture) check(t *testing.T, q query.SemanticQuery, reference 
 	}
 	if i != count {
 		t.Fatalf("upstream returned %d rows, want %d", i, count)
+	}
+	return result, statement
+}
+
+func (f ossieQueryFixture) execute(t *testing.T, q query.SemanticQuery) (*service.QueryMetricsResult, string) {
+	t.Helper()
+	f.capture.statements = nil
+	result, err := f.runtime.QueryMetrics.QueryMetrics(context.Background(), service.QueryMetricsRequest{Query: q})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.capture.statements) != 1 || strings.Contains(f.capture.statements[0].SQL, ";") {
+		t.Fatalf("expected one SQL statement, got %v", f.capture.statements)
 	}
 	return result, f.capture.statements[0].SQL
 }
