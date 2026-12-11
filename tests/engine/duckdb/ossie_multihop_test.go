@@ -50,6 +50,12 @@ func TestOssieMultihopReference(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := scopedRuntime(t, raw, path)
+	// The B03 ranking and its consumer must see the same database snapshot.
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
 	reportAndManager := []query.MetricRef{{Name: "reports"}, {Name: "report_salary"}, {Name: "employees"}, {Name: "salary"}}
 	employeeAndPet := []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "pets"}, {Name: "pet_age"}}
 	payroll := []query.MetricRef{{Name: "departments"}, {Name: "employees"}, {Name: "salary"}, {Name: "salary_per_department"}}
@@ -62,6 +68,12 @@ func TestOssieMultihopReference(t *testing.T) {
 	}{
 		{"A6", "a06_nulls_follow_aggregate.ost", []query.MetricRef{{Name: "employees"}, {Name: "commissioned"}, {Name: "commission"}, {Name: "average_commission"}}, "emp.deptno", nil, 3},
 		{"A7", "a07_empty_input_set.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "average_salary"}}, "", query.Predicate{query.Leaf("emp.deptno", query.FilterEQ, "40")}, 1},
+		{"B1", "b01_many_to_one_no_fan_out.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "dept.dname", nil, 3},
+		{"B3", "b03_top_n_join_as_filter.ost", []query.MetricRef{{Name: "salary"}}, "emp.job", nil, 4},
+		{"B6", "b06_range_join_fan_out.ost", []query.MetricRef{{Name: "employees"}, {Name: "grades"}}, "emp.deptno", matchedRows("emp.empno", "salgrade.grade"), 3},
+		{"B13", "b13_cross_join_no_inflation.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "all_employees__employee_count"}, {Name: "all_employees__sum_salary"}}, "", matchedRows("emp.empno", "all_employees.empno"), 1},
+		{"B13a", "b13_cross_join_no_inflation.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "all_pets__pet_count"}, {Name: "all_pets__sum_age"}}, "", matchedRows("emp.empno", "all_pets.pname"), 1},
+		{"B19", "b19_nonunique_filter_no_fan_out.ost", []query.MetricRef{{Name: "salary"}}, "emp.job", query.Predicate{query.Leaf("colleague.job", query.FilterEQ, "SALESMAN")}, 3},
 		{"B2", "b02_filter_on_joined_relation.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "emp.job", query.Predicate{query.Leaf("dept.loc", query.FilterEQ, "NEW YORK")}, 3},
 		{"B4", "b04_one_side_counted_once.ost", []query.MetricRef{{Name: "departments"}, {Name: "employees"}}, "emp.job", nil, 5},
 		{"B18", "b18_filter_restricts_one_side_measure.ost", []query.MetricRef{{Name: "departments"}, {Name: "employees"}}, "emp.job", query.Predicate{query.Leaf("emp.sal", query.FilterGT, "1000")}, 5},
@@ -104,7 +116,20 @@ func TestOssieMultihopReference(t *testing.T) {
 			if tc.group != "" {
 				request.Dimensions = []query.DimensionRef{{Name: tc.group}}
 			}
-			if tc.name == "B17" {
+			if tc.name == "B3" {
+				// Compute the ranking on the same fixture. Never assume which departments win.
+				n := 2
+				rank := query.SemanticQuery{Project: request.Project, Model: request.Model,
+					Metrics: []query.MetricRef{{Name: "salary"}}, Dimensions: []query.DimensionRef{{Name: "emp.deptno"}},
+					OrderBy: []query.OrderBy{{Field: "salary", Direction: query.SortDesc}}, Limit: &n}
+				compiled, err := rt.Compile.Compile(context.Background(), service.CompileRequest{Query: rank, Dialect: "DUCKDB"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				request.Filters = rankedDepartmentFilter(t, tx, compiled.SqlRenderResult)
+			}
+			switch tc.name {
+			case "B1", "B3", "B6", "B17", "B19":
 				request.OrderBy = []query.OrderBy{{Field: tc.group, Direction: query.SortAsc}}
 			}
 			result, err := rt.Compile.Compile(context.Background(), service.CompileRequest{Query: request, Dialect: "DUCKDB"})
@@ -115,17 +140,45 @@ func TestOssieMultihopReference(t *testing.T) {
 			if tc.name == "B7" && !strings.Contains(rendered.SQL, `"emp"."sal" BETWEEN "salgrade"."losal" AND "salgrade"."hisal"`) {
 				t.Fatalf("missing direct salary range join in B07 SQL:\n%s", rendered.SQL)
 			}
-			compareResultBags(t, db, rendered, reference, tc.groups)
+			compareResultBags(t, tx, rendered, reference, tc.groups)
 			if tc.name == "B18" {
 				request.Filters = query.Predicate{query.Logical(query.PredicateNot, query.Leaf("emp.sal", query.FilterLTE, "1000"))}
 				negated, err := rt.Compile.Compile(context.Background(), service.CompileRequest{Query: request, Dialect: "DUCKDB"})
 				if err != nil {
 					t.Fatal(err)
 				}
-				compareResultBags(t, db, negated.SqlRenderResult, reference, tc.groups)
+				compareResultBags(t, tx, negated.SqlRenderResult, reference, tc.groups)
 			}
 		})
 	}
+}
+
+func rankedDepartmentFilter(t *testing.T, tx *sql.Tx, ranked rendersql.SqlRenderResult) query.Predicate {
+	t.Helper()
+	rows, err := tx.Query(ranked.SQL, parameterValues(ranked)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var departments []string
+	for rows.Next() {
+		var department sql.NullString
+		var payroll any
+		if err := rows.Scan(&department, &payroll); err != nil {
+			t.Fatal(err)
+		}
+		if department.Valid {
+			departments = append(departments, department.String)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(departments) == 0 {
+		// An empty key set (or only a NULL key) matches no employee.
+		return query.Predicate{query.Leaf("emp.deptno", query.FilterIsNull, nil), query.Leaf("emp.deptno", query.FilterIsNotNull, nil)}
+	}
+	return query.Predicate{query.Leaf("emp.deptno", query.FilterIN, departments)}
 }
 
 // Both primary keys are non-NULL on actual source rows. Requiring them on
@@ -245,18 +298,22 @@ func TestScopedAggregateEmployeeRoles(t *testing.T) {
 	})
 }
 
-func compareResultBags(t *testing.T, db *sql.DB, rendered rendersql.SqlRenderResult, reference string, wantRows int) {
-	t.Helper()
+func parameterValues(rendered rendersql.SqlRenderResult) []any {
 	var params []any
 	for _, p := range rendered.Parameters {
 		params = append(params, p.Value)
 	}
+	return params
+}
+
+func compareResultBags(t *testing.T, db interface{ QueryRow(string, ...any) *sql.Row }, rendered rendersql.SqlRenderResult, reference string, wantRows int) {
+	t.Helper()
 	comparison := "WITH actual AS (" + rendered.SQL + "), expected AS (" + reference + `) SELECT
 		(SELECT count(*) FROM actual),
 		(SELECT count(*) FROM (SELECT * FROM expected EXCEPT ALL SELECT * FROM actual)),
 		(SELECT count(*) FROM (SELECT * FROM actual EXCEPT ALL SELECT * FROM expected))`
 	var count, missing, extra int
-	if err := db.QueryRow(comparison, params...).Scan(&count, &missing, &extra); err != nil {
+	if err := db.QueryRow(comparison, parameterValues(rendered)...).Scan(&count, &missing, &extra); err != nil {
 		t.Fatal(err)
 	}
 	if count != wantRows || missing != 0 || extra != 0 {

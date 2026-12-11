@@ -96,6 +96,7 @@ type Metric struct {
 
 type Relationship struct {
 	// These flags describe runtime edges declared in model-level extensions.
+	Cross            bool              `yaml:"-" json:"-"`
 	ManyToMany       bool              `yaml:"-" json:"-"`
 	Between          bool              `yaml:"-" json:"-"`
 	AIContext        AIContext         `yaml:"ai_context,omitempty" json:"ai_context,omitempty"`

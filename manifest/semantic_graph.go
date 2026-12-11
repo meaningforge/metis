@@ -32,6 +32,7 @@ type ModelSemanticGraph struct {
 // RelationshipEdge is an immutable value projection of one manifest
 // relationship. Slices returned by SemanticGraph methods are defensive copies.
 type RelationshipEdge struct {
+	Cross       bool
 	ManyToMany  bool
 	Between     bool
 	Name        string
@@ -201,6 +202,7 @@ func relationshipEdge(relationship *ossie.Relationship) RelationshipEdge {
 		return RelationshipEdge{}
 	}
 	return RelationshipEdge{
+		Cross:       relationship.Cross,
 		ManyToMany:  relationship.ManyToMany,
 		Between:     relationship.Between,
 		Name:        relationship.Name,
@@ -213,6 +215,7 @@ func relationshipEdge(relationship *ossie.Relationship) RelationshipEdge {
 
 func (edge RelationshipEdge) relationship() *ossie.Relationship {
 	return &ossie.Relationship{
+		Cross:       edge.Cross,
 		ManyToMany:  edge.ManyToMany,
 		Between:     edge.Between,
 		Name:        edge.Name,
@@ -231,6 +234,7 @@ func cloneRelationshipEdges(edges []RelationshipEdge) []RelationshipEdge {
 	cloned := make([]RelationshipEdge, len(edges))
 	for index, edge := range edges {
 		cloned[index] = RelationshipEdge{
+			Cross:       edge.Cross,
 			ManyToMany:  edge.ManyToMany,
 			Between:     edge.Between,
 			Name:        edge.Name,

@@ -53,10 +53,20 @@ datasets:
     metrics:
       - {name: emp_count, datatype: Integer, expression: {sql: COUNT(*)}}
       - {name: sum_sal, datatype: Decimal, expression: {sql: SUM(sal)}}
+  - name: all_employees
+    source: scott.emp
+    primary_key: [empno]
+    fields:
+      - {name: empno, datatype: Integer, expression: {sql: empno}}
+      - {name: sal, datatype: Decimal, expression: {sql: sal}}
+    metrics:
+      - {name: employee_count, datatype: Integer, expression: {sql: COUNT(*)}}
+      - {name: sum_salary, datatype: Decimal, expression: {sql: SUM(sal)}}
   - name: colleague
     source: scott.emp
     primary_key: [empno]
     fields:
+      - {name: job, datatype: String, expression: {sql: job}}
       - {name: empno, datatype: Integer, expression: {sql: empno}}
       - {name: deptno, datatype: Integer, expression: {sql: deptno}}
     metrics:
@@ -86,6 +96,16 @@ datasets:
     primary_key: [pname]
     fields:
       - {name: species, datatype: String, dimension: {}, expression: {sql: species}}
+      - {name: age, datatype: Integer, expression: {sql: age}}
+      - {name: pname, datatype: String, expression: {sql: pname}}
+      - {name: empno, datatype: Integer, expression: {sql: empno}}
+    metrics:
+      - {name: sum_age, datatype: Integer, expression: {sql: SUM(age)}}
+      - {name: pet_count, datatype: Integer, expression: {sql: COUNT(*)}}
+  - name: all_pets
+    source: scott.pet
+    primary_key: [pname]
+    fields:
       - {name: age, datatype: Integer, expression: {sql: age}}
       - {name: pname, datatype: String, expression: {sql: pname}}
       - {name: empno, datatype: Integer, expression: {sql: empno}}
@@ -124,3 +144,7 @@ nonportable_extensions:
     data: {kind: many_to_many_relationship, name: department_colleagues, from: emp, from_columns: [deptno], to: colleague, to_columns: [deptno]}
   - vendor_name: METIS
     data: {kind: many_to_many_relationship, name: manager_pets, from: report, from_columns: [mgr], to: pet, to_columns: [empno]}
+  - vendor_name: METIS
+    data: {kind: cross_relationship, name: employee_pairs, from: emp, to: all_employees}
+  - vendor_name: METIS
+    data: {kind: cross_relationship, name: employee_pet_pairs, from: emp, to: all_pets}
