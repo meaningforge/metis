@@ -1700,7 +1700,9 @@ func focusedAgentRelationships(model *manifest.ModelIndex, datasets map[string]s
 			return nil, err
 		}
 		summary.Governance = governance
-		if relationship.Between {
+		if relationship.Cross {
+			summary.SemanticEvidence = []AgentRelationshipSemanticEvidence{{Effect: "cross_join"}}
+		} else if relationship.Between {
 			summary.SemanticEvidence = []AgentRelationshipSemanticEvidence{{Effect: "inclusive_range"}}
 		} else if relationship.ManyToMany {
 			summary.SemanticEvidence = []AgentRelationshipSemanticEvidence{{Effect: "many_to_many", Cardinality: "many_to_many"}}

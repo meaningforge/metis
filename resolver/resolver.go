@@ -282,6 +282,9 @@ func resolveRelationshipExistence(model *manifest.ModelIndex, out *SemanticQuery
 	if relationship == nil {
 		return invalidQuery("relationship not found", map[string]any{"relationship": predicate.Relationship})
 	}
+	if relationship.Cross {
+		return unsupportedQueryShape("cross relationship has no equality correlation", map[string]any{"relationship": relationship.Name})
+	}
 	if relationship.Between {
 		return unsupportedQueryShape("range joins are not equality correlations for relationship existence", map[string]any{"relationship": relationship.Name})
 	}

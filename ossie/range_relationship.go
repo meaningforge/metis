@@ -6,6 +6,7 @@ import (
 	"strings"
 )
 
+const CrossRelationshipKind = "cross_relationship"
 const RangeRelationshipKind = "range_relationship"
 const ManyToManyRelationshipKind = "many_to_many_relationship"
 
@@ -26,6 +27,8 @@ func modelRelationshipKind(ext CustomExtension) string {
 // cardinality from the portable Ossie relationship vocabulary.
 func ModelRelationship(ext CustomExtension) (*Relationship, error) {
 	switch modelRelationshipKind(ext) {
+	case CrossRelationshipKind:
+		return decodeCrossRelationship(ext)
 	case RangeRelationshipKind:
 		return decodeRangeRelationship(ext)
 	case ManyToManyRelationshipKind:
@@ -33,6 +36,24 @@ func ModelRelationship(ext CustomExtension) (*Relationship, error) {
 	default:
 		return nil, nil
 	}
+}
+
+func decodeCrossRelationship(ext CustomExtension) (*Relationship, error) {
+	var spec struct {
+		Kind string `json:"kind"`
+		Name string `json:"name"`
+		From string `json:"from"`
+		To   string `json:"to"`
+	}
+	dec := json.NewDecoder(strings.NewReader(ext.Data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&spec); err != nil {
+		return nil, err
+	}
+	if spec.Name == "" || spec.From == "" || spec.To == "" || spec.From == spec.To {
+		return nil, fmt.Errorf("cross relationship requires a name and distinct dataset roles")
+	}
+	return &Relationship{Name: spec.Name, From: spec.From, To: spec.To, Cross: true, CustomExtensions: []CustomExtension{ext}}, nil
 }
 
 func RangeRelationship(ext CustomExtension) (*Relationship, error) {

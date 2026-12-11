@@ -165,15 +165,20 @@ func buildSQLPlanBlockFromQueryShape(shape sqlQueryShape, expressionDialect stri
 		block.Projections = append(block.Projections, sqlplan.Projection{Expr: expr, Alias: projection.Name})
 	}
 	for _, join := range shape.Joins {
-		on, err := joinSQLPlanExpr(join)
-		if err != nil {
-			return sqlplan.QueryBlock{}, err
-		}
-		block.Joins = append(block.Joins, sqlplan.Join{
+		physical := sqlplan.Join{
 			Relation: sourceRelation(semanticplan.DatasetRef{Name: join.ToDataset, Source: join.ToSource, Policy: join.Policy}),
-			On:       on,
 			Kind:     sqlplan.JoinInner,
-		})
+		}
+		if join.Relationship != nil && join.Relationship.Cross {
+			physical.Kind = sqlplan.JoinCross
+		} else {
+			on, err := joinSQLPlanExpr(join)
+			if err != nil {
+				return sqlplan.QueryBlock{}, err
+			}
+			physical.On = on
+		}
+		block.Joins = append(block.Joins, physical)
 	}
 	for _, predicate := range shape.Predicates {
 		left, err := fieldSQLPlanExpr(predicate.Dataset, predicate.Expression, nil, expressionDialect)

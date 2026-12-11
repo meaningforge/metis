@@ -101,7 +101,7 @@ func relationshipJoinMultiplicity(datasets map[string]*ossie.Dataset, join seman
 	}
 	// Range intervals can overlap and an explicit many-to-many edge can
 	// multiply rows in either direction.
-	if !rel.Between && !rel.ManyToMany && datasetColumnsAreUnique(target, targetColumns) {
+	if !rel.Cross && !rel.Between && !rel.ManyToMany && datasetColumnsAreUnique(target, targetColumns) {
 		return semanticplan.RelationshipAtMostOne, targetColumns, nil
 	}
 	return semanticplan.RelationshipMayFanout, targetColumns, nil

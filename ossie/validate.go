@@ -200,6 +200,9 @@ func validateModel(m *SemanticModel) error {
 		if _, ok := datasets[rel.To]; !ok {
 			return invalid("relationship target dataset not found", map[string]any{"model": m.Name, "relationship": rel.Name, "dataset": rel.To})
 		}
+		if rel.Cross {
+			continue
+		}
 		if rel.ManyToMany {
 			for _, end := range []struct {
 				dataset string

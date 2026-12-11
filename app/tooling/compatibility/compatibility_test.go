@@ -205,6 +205,8 @@ func TestModelRelationshipMigration(t *testing.T) {
 	}
 
 	for _, tc := range []struct{ old, replacement string }{
+		{"name: employee_pairs, from: emp, to: all_employees", "name: employee_pairs, from: emp, to: emp"},
+		{"name: employee_pairs, from: emp", "name: employee_pairs, from_columns: [empno], from: emp"},
 		{"upper: hisal", "typo: hisal"},
 		{"upper: hisal", "upper: missing"},
 		{"value: sal", "value: ename"},

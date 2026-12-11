@@ -118,7 +118,7 @@ runtime consumes after migration.
 
 With `OSSIE_GIT_DIR` pointing to an Apache Ossie Git object database containing
 the pinned 0.3 revision, run
-`CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run 'TestOssieMultihopReference|TestSalaryRangeScopedAggregates|TestScopedAggregateAcrossTwoFanouts|TestScopedAggregateEmployeeRoles|TestScopedOuterJoinTotalsWithoutMatches|TestScopedPayrollAcrossFanouts' -count=1`.
+`CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run 'TestOssieMultihopReference|TestSalaryRangeScopedAggregates|TestScopedAggregateAcrossTwoFanouts|TestScopedAggregateEmployeeRoles|TestScopedOuterJoinTotalsWithoutMatches|TestScopedPayrollAcrossFanouts|TestCrossAndNonuniqueFilterPopulations' -count=1`.
 The upstream comparison executes the Métis query and the pinned reference SQL
 on the same SCOTT data, checking every row and its multiplicity.
 [A06](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/a06_nulls_follow_aggregate.ost)
@@ -246,6 +246,34 @@ The four pinned reference queries cover [matched departments](https://github.com
 [all departments](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b15_left_join_changes_ratio.ost),
 [clerk payroll](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b16_on_filter_keeps_left_rows.ost)
 and [grouped empty inputs](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b17_left_join_empty_group.ost).
+
+### Cartesian products and repeated filter keys
+
+The pinned DuckDB comparison covers all 28 named scenarios in the 20 Ossie B
+scripts. B13 and B13a declare a Cartesian product between two named dataset
+roles using a model-level Métis extension. For example:
+
+```yaml
+nonportable_extensions:
+  - vendor_name: METIS
+    data: {kind: cross_relationship, name: employee_pet_pairs, from: emp, to: all_pets}
+```
+
+For an ungrouped product, require both roles' primary keys with
+`is_not_null` so each home scan includes the other relation. The emitted
+CROSS JOIN has no equality condition. Each scoped measure contributes once
+per home primary key. The 14 employees and eight pets in B13a generate 112
+pairs, with payroll 29,025 and pet ages totaling 34. If either relation is
+empty, both counts are zero and both sums are NULL.
+
+B19 filters `colleague.job = SALESMAN` through the nonunique department
+key and groups salary by `emp.job`. Four matching salespeople in one
+department contribute one membership match per employee after deduplication.
+B01 uses the ordinary employee-to-department relationship and B06 groups the
+salary-range match by department. B03 uses two structured queries on one
+database snapshot: rank departments by payroll with a limit of two, then
+filter employee jobs by the returned department keys. This comparison exercises
+a two-query workflow for the upstream top-N subquery.
 
 ## Reproducing the dbt revenue case
 

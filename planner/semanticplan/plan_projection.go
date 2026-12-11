@@ -271,6 +271,9 @@ func projectRelationship(p *projector, name string, relationship *ossie.Relation
 	p.node(name, func() {
 		p.text("name", relationship.Name)
 		p.text("from", relationship.From)
+		if relationship.Cross {
+			p.text("predicate", "cross")
+		}
 		if relationship.Between {
 			p.text("predicate", "between")
 		}
