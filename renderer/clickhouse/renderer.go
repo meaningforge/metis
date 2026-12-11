@@ -38,7 +38,7 @@ func (Renderer) Render(plan *sqlplan.Plan) (sql.SqlRenderResult, error) {
 	if err := sql.Validate(plan, string(Dialect)); err != nil {
 		return sql.SqlRenderResult{}, err
 	}
-	text, parameters, err := sql.Render(plan, Renderer{preserveJoinNulls: containsFullOuterJoin(plan)})
+	text, parameters, err := sql.Render(plan, Renderer{preserveJoinNulls: containsOuterJoin(plan)})
 	return sql.SqlRenderResult{Dialect: Dialect, SQL: text, Parameters: parameters}, err
 }
 
@@ -84,13 +84,13 @@ func (Renderer) RenderCast(expr string, castType sqlplan.CastType) (string, erro
 	return "accurateCastOrNull(" + expr + ", '" + string(castType) + "')", nil
 }
 
-func containsFullOuterJoin(plan *sqlplan.Plan) bool {
+func containsOuterJoin(plan *sqlplan.Plan) bool {
 	if plan == nil {
 		return false
 	}
 	for _, block := range plan.Blocks {
 		for _, join := range block.Joins {
-			if join.Kind == sqlplan.JoinFullOuter {
+			if join.Kind == sqlplan.JoinFullOuter || join.Kind == sqlplan.JoinLeftOuter {
 				return true
 			}
 		}

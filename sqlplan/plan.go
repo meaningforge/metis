@@ -68,6 +68,7 @@ type JoinKind string
 
 const (
 	JoinInner     JoinKind = "inner"
+	JoinLeftOuter JoinKind = "left_outer"
 	JoinFullOuter JoinKind = "full_outer"
 	JoinCross     JoinKind = "cross"
 )

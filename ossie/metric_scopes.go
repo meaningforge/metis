@@ -97,6 +97,19 @@ func (a ColumnAggregate) SQL(dataset string) string {
 	return a.Function + "(" + input + ")"
 }
 
+// HasMetricScopes identifies a model carrying upstream dataset-scoped measures.
+func HasMetricScopes(model *SemanticModel) bool {
+	for _, ext := range model.CustomExtensions {
+		if ext.VendorName == MetisExtensionVendor {
+			var scope MetricScopes
+			if json.Unmarshal([]byte(ext.Data), &scope) == nil && scope.Kind == MetricScopeKind && len(scope.Locals) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // ScopedAggregate recognizes only the exact executable aggregate shared by
 // the selected metric and its declared local measure in the migrated model.
 func ScopedAggregate(model *SemanticModel, dataset, metric, sql string) (function, column string, ok bool) {

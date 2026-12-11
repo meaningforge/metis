@@ -344,7 +344,7 @@ func planFieldDispositions() []planFieldDisposition {
 		},
 		{
 			typ:       reflect.TypeOf(semanticplan.Join{}),
-			projected: []string{"Relationship", "Temporal", "FromDataset", "FromSource", "ToDataset", "ToSource", "Policy"},
+			projected: []string{"Relationship", "Temporal", "FromDataset", "FromSource", "ToDataset", "ToSource", "Policy", "PreserveUnmatched"},
 			excluded:  map[string]string{},
 		},
 		{

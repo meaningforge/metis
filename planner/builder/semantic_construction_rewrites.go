@@ -83,7 +83,7 @@ func refreshSemanticDefinitionFilterSource(q *resolver.SemanticQuerySpec, input 
 	if !ok {
 		return nil, DefinitionFilterPlanningError(base.ID, "metric expression is not available", nil)
 	}
-	root, joins, required, populationEvidence, err := PlanSourceEvaluation(q.Model, base.ID, resolved, requirement, base.OutputGrain, predicates)
+	root, joins, required, populationEvidence, err := PlanSourceEvaluation(q, base.ID, resolved, requirement, base.OutputGrain, predicates)
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +242,7 @@ func refreshSemanticSemiAdditiveBaseSource(q *resolver.SemanticQuerySpec, input 
 	if err != nil {
 		return semanticplan.SourceAggregateNode{}, semiAdditivePlanningError(metricName, "semi-additive base metric source requirement is not indexed")
 	}
-	root, joins, required, populationEvidence, err := PlanSourceEvaluation(q.Model, metricName, base.Expression, requirement, base.Base.OutputGrain, semanticPlanNodePreAggregationPredicates(base))
+	root, joins, required, populationEvidence, err := PlanSourceEvaluation(q, metricName, base.Expression, requirement, base.Base.OutputGrain, semanticPlanNodePreAggregationPredicates(base))
 	if err != nil {
 		return semanticplan.SourceAggregateNode{}, err
 	}

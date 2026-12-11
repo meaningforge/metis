@@ -121,7 +121,7 @@ func validateBlock(block *QueryBlock, position int, positions map[QueryBlockID]i
 		return fmt.Errorf("from relation: %w", err)
 	}
 	for i, join := range block.Joins {
-		if join.Kind != JoinInner && join.Kind != JoinFullOuter && join.Kind != JoinCross {
+		if join.Kind != JoinInner && join.Kind != JoinLeftOuter && join.Kind != JoinFullOuter && join.Kind != JoinCross {
 			return fmt.Errorf("join %d has unsupported kind %q", i, join.Kind)
 		}
 		if err := validateRelation(join.Relation, inputs, aliases); err != nil {

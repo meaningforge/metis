@@ -48,7 +48,7 @@ func TestRenderExpressionOwnsClickHouseTimeAndOrderedValueSyntax(t *testing.T) {
 	}
 }
 
-func TestRenderFullOuterJoinPreservesUnmatchedNulls(t *testing.T) {
+func TestRenderOuterJoinPreservesUnmatchedNulls(t *testing.T) {
 	plan := &sqlplan.Plan{
 		Root: "root",
 		Blocks: []sqlplan.QueryBlock{{
@@ -62,12 +62,15 @@ func TestRenderFullOuterJoinPreservesUnmatchedNulls(t *testing.T) {
 			}},
 		}},
 	}
-	query, err := (Renderer{}).Render(plan)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(query.SQL, "SETTINGS join_use_nulls = 1") {
-		t.Fatalf("FULL OUTER JOIN did not preserve unmatched NULLs:\n%s", query.SQL)
+	for kind, keyword := range map[sqlplan.JoinKind]string{sqlplan.JoinFullOuter: "FULL OUTER JOIN", sqlplan.JoinLeftOuter: "LEFT JOIN"} {
+		plan.Blocks[0].Joins[0].Kind = kind
+		query, err := (Renderer{}).Render(plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(query.SQL, keyword) || !strings.Contains(query.SQL, "SETTINGS join_use_nulls = 1") {
+			t.Fatalf("%s did not preserve unmatched NULLs:\n%s", kind, query.SQL)
+		}
 	}
 }
 

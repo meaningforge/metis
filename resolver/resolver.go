@@ -101,7 +101,10 @@ func (r *Resolver) Resolve(ctx context.Context, q query.SemanticQuery) (*Semanti
 }
 
 func resolveModelQuery(q query.SemanticQuery, model *manifest.ModelIndex) (*SemanticQuerySpec, error) {
-	out := &SemanticQuerySpec{Project: q.Project, Model: model, Intent: q.Intent, Limit: q.Limit}
+	if q.PreserveMetricRows && len(q.Metrics) == 0 {
+		return nil, invalidQuery("preserve_metric_rows requires metrics", nil)
+	}
+	out := &SemanticQuerySpec{PreserveMetricRows: q.PreserveMetricRows, Project: q.Project, Model: model, Intent: q.Intent, Limit: q.Limit}
 	neededDatasets := map[string]struct{}{}
 	for _, ref := range q.Metrics {
 		metric, err := model.Metric(ref.Name)
@@ -155,7 +158,9 @@ func resolveModelQuery(q query.SemanticQuery, model *manifest.ModelIndex) (*Sema
 		if err != nil {
 			return nil, err
 		}
-		inner, err := resolveModelQuery(n.RankingQuery(q.Project, q.Model), model)
+		innerQuery := n.RankingQuery(q.Project, q.Model)
+		innerQuery.PreserveMetricRows = q.PreserveMetricRows
+		inner, err := resolveModelQuery(innerQuery, model)
 		if err != nil {
 			return nil, err
 		}
@@ -168,7 +173,9 @@ func resolveModelQuery(q query.SemanticQuery, model *manifest.ModelIndex) (*Sema
 		if _, ok := c.Operator.ComparisonSQL(); !ok {
 			return nil, invalidQuery("metric comparison requires a comparison operator", nil)
 		}
-		inner, err := resolveModelQuery(c.ThresholdQuery(q.Project, q.Model), model)
+		innerQuery := c.ThresholdQuery(q.Project, q.Model)
+		innerQuery.PreserveMetricRows = q.PreserveMetricRows
+		inner, err := resolveModelQuery(innerQuery, model)
 		if err != nil {
 			return nil, err
 		}

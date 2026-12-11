@@ -41,7 +41,7 @@ func derivePopulationPreservationEvidence(datasets map[string]*ossie.Dataset, ro
 			ToDataset:    join.ToDataset,
 			Multiplicity: multiplicity,
 			Obligations: []semanticplan.PopulationPreservationObligationEvidence{
-				populationJoinRowsEvidence(joinedFilterMembership),
+				populationJoinRowsEvidence(joinedFilterMembership, join.PreserveUnmatched),
 				populationFilterEvidence(filtersRootOwned, joinedFilterMembership),
 				populationDatasetOwnershipEvidence(semanticplan.PopulationPreservationGrouping, groupsRootOwned),
 				populationDatasetOwnershipEvidence(semanticplan.PopulationPreservationExpressionReferences, expressionRootOwned),
@@ -79,9 +79,12 @@ func nullRejectingFilter(operator query.FilterOperator) bool {
 	}
 }
 
-func populationJoinRowsEvidence(joinedFilterMembership bool) semanticplan.PopulationPreservationObligationEvidence {
+func populationJoinRowsEvidence(joinedFilterMembership, preserveUnmatched bool) semanticplan.PopulationPreservationObligationEvidence {
 	if joinedFilterMembership {
 		return semanticplan.PopulationPreservationObligationEvidence{Obligation: semanticplan.PopulationPreservationJoinRows, Status: semanticplan.PopulationPreservationProven, Proof: semanticplan.PopulationProofJoinedFilterMembership}
+	}
+	if preserveUnmatched {
+		return semanticplan.PopulationPreservationObligationEvidence{Obligation: semanticplan.PopulationPreservationJoinRows, Status: semanticplan.PopulationPreservationProven, Proof: semanticplan.PopulationProofLeftLookup}
 	}
 	return semanticplan.PopulationPreservationObligationEvidence{Obligation: semanticplan.PopulationPreservationJoinRows, Status: semanticplan.PopulationPreservationUnproven, Proof: semanticplan.PopulationProofInnerJoinTotalityUnproven}
 }

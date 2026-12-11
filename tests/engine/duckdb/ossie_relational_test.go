@@ -27,7 +27,12 @@ func ossieGitDir(t *testing.T) string {
 
 func pinnedQueryBlob(t *testing.T, dir, path string) string {
 	t.Helper()
-	raw, err := exec.Command("git", "--git-dir", dir, "cat-file", "blob", ossieQueryRevision+":compliance/query/"+path).Output()
+	return pinnedOssieBlob(t, dir, ossieQueryRevision, "query/"+path)
+}
+
+func pinnedOssieBlob(t *testing.T, dir, rev, path string) string {
+	t.Helper()
+	raw, err := exec.Command("git", "--git-dir", dir, "cat-file", "blob", rev+":compliance/"+path).Output()
 	if err != nil {
 		t.Fatalf("read pinned Ossie %s: %v", path, err)
 	}

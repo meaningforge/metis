@@ -165,6 +165,39 @@ department payroll totals is 9,675. The overall employee average is
 29,025 / 14. A14 restricts each employee's comparison to their own
 department's average.
 
+## Wide table conformance
+
+The separate wide table suite at Apache Ossie revision
+`f13900ad3edd6f141eb9030dabd16609236c74db` contains 24 result cases and
+28 expected-error cases. The stores batch covers A16–A21 and A23. It uses
+the original stores data and both upstream models. Each test compares the
+rows of a single `QueryMetrics` execution to the upstream result table,
+retaining duplicates and NULLs. Output fields use Métis qualified names and
+dataset metrics use the migrated `dataset__metric` name.
+
+In a migrated scoped model, request a field by its qualified name, such as
+`customers.region`. Set `"preserve_metric_rows": true` to retain home rows of scoped measures
+across forward, unique dimension lookups. Their dimension values
+are NULL, including when a non-NULL foreign key has no match. A row-access
+restriction on the target still requires a permitted target row.
+
+Fetch the wide table revision into the object database used by the other
+Ossie tests and run the stores cases:
+
+```sh
+git --git-dir="$OSSIE_GIT_DIR" fetch https://github.com/apache/ossie.git f13900ad3edd6f141eb9030dabd16609236c74db
+CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run '^TestOssieWideTableStores$' -count=1
+```
+
+Upstream marks A16, A19, A20 and A21 with `skip` in its runner. The Métis
+test executes all seven and uses the expected rows recorded in each script.
+The [wide table suite](https://github.com/apache/ossie/tree/f13900ad3edd6f141eb9030dabd16609236c74db/compliance/wide_table)
+also includes retail cases, validation order and relationship path errors.
+The [relational suite](https://github.com/apache/ossie/tree/f13900ad3edd6f141eb9030dabd16609236c74db/compliance/query)
+has additional scripts for ISO weekdays, joins without measures and a
+semantic model used as a relation. Expression fixtures exercise the parser,
+and portability fixtures exercise model converters.
+
 ## Comparing multi-hop results with Apache Ossie
 
 With `OSSIE_GIT_DIR` pointing to an Apache Ossie Git object database containing

@@ -143,7 +143,7 @@ func lowerMetricEvaluationPlan(q *resolver.SemanticQuerySpec, evaluationPlan *ev
 				sourcePredicates = nil
 			}
 			base.OutputGrain = cloneGroups(sourceGroups)
-			root, joins, required, populationEvidence, err := PlanSourceEvaluation(q.Model, node.ID, node.Expression, sourceRequirement, sourceGroups, sourcePredicates)
+			root, joins, required, populationEvidence, err := PlanSourceEvaluation(q, node.ID, node.Expression, sourceRequirement, sourceGroups, sourcePredicates)
 			if err != nil {
 				return ConstructionInput{}, err
 			}

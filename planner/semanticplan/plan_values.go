@@ -99,13 +99,15 @@ type ModelRef struct {
 	Name    string
 }
 type Join struct {
-	Policy       *RelationPolicy
-	Relationship *ossie.Relationship
-	Temporal     *ossie.TemporalRelationshipSpec
-	FromDataset  string
-	FromSource   string
-	ToDataset    string
-	ToSource     string
+	// PreserveUnmatched retains home rows without a target dimension.
+	PreserveUnmatched bool
+	Policy            *RelationPolicy
+	Relationship      *ossie.Relationship
+	Temporal          *ossie.TemporalRelationshipSpec
+	FromDataset       string
+	FromSource        string
+	ToDataset         string
+	ToSource          string
 }
 type ProjectionKind string
 

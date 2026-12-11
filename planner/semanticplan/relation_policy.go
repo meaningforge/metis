@@ -168,6 +168,20 @@ func visitOwnedRelationInputs(plan *SemanticPlan, write bool, visit func(*Datase
 				}
 				if write {
 					join.Policy = dataset.Policy
+					// A constrained target defines membership: unmatched and denied
+					// facts must not reappear in the NULL dimension group.
+					if join.PreserveUnmatched && len(join.Policy.predicates) > 0 {
+						if j >= len(source.PopulationPreservationEvidence) {
+							return fmt.Errorf("missing population evidence for a restricted dimension lookup")
+						}
+						join.PreserveUnmatched = false
+						evidence := &source.PopulationPreservationEvidence[j]
+						for k, obligation := range evidence.Obligations {
+							if obligation.Proof == PopulationProofLeftLookup {
+								evidence.Obligations[k] = PopulationPreservationObligationEvidence{Obligation: PopulationPreservationJoinRows, Status: PopulationPreservationUnproven, Proof: PopulationProofInnerJoinTotalityUnproven}
+							}
+						}
+					}
 				}
 			}
 			if write {
