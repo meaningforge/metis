@@ -47,6 +47,28 @@ func validate(plan *Plan, expressionDialect string) error {
 	}
 
 	for i := range plan.Blocks {
+		for _, m := range plan.Blocks[i].Membership {
+			block := plan.Blocks[i]
+			found := false
+			for _, input := range block.Inputs {
+				if input.Alias != m.Input {
+					continue
+				}
+				pos, ok := positions[input.Block]
+				if !ok {
+					continue
+				}
+				for _, p := range plan.Blocks[pos].Projections {
+					if p.Alias == m.Column {
+						found = true
+						break
+					}
+				}
+			}
+			if !found {
+				return fmt.Errorf("membership input %q lacks column %q", m.Input, m.Column)
+			}
+		}
 		if err := validateBlock(&plan.Blocks[i], i, positions, expressionDialect); err != nil {
 			return fmt.Errorf("query block %q: %w", plan.Blocks[i].ID, err)
 		}
@@ -137,6 +159,11 @@ func validateBlock(block *QueryBlock, position int, positions map[QueryBlockID]i
 		}
 		if err := validatePredicateCardinality(predicate.Operator, len(predicate.Values)); err != nil {
 			return fmt.Errorf("predicate %d: %w", i, err)
+		}
+	}
+	for _, m := range block.Membership {
+		if err := validateExpr(m.Left, aliases, rendererDialect); err != nil {
+			return err
 		}
 	}
 	for i, predicate := range block.BooleanPredicates {
@@ -288,7 +315,7 @@ func validateRelation(relation RelationRef, inputs map[string]QueryInput, aliase
 
 func validatePredicateCardinality(operator query.FilterOperator, count int) error {
 	switch operator {
-	case query.FilterIsNull, query.FilterIsNotNull:
+	case query.FilterIsNull, query.FilterIsNotNull, query.FilterInRankedSet:
 		if count != 0 {
 			return fmt.Errorf("operator %q requires no values", operator)
 		}

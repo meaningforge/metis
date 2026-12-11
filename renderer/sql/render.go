@@ -171,7 +171,7 @@ func (state renderState) renderBlockBody(behavior Behavior, block sqlplan.QueryB
 		b.WriteString("\n")
 	}
 
-	if len(block.Predicates) > 0 || len(block.BooleanPredicates) > 0 || len(block.RelationshipExistence) > 0 {
+	if len(block.Predicates) > 0 || len(block.BooleanPredicates) > 0 || len(block.RelationshipExistence) > 0 || len(block.Membership) > 0 {
 		b.WriteString("WHERE ")
 		wrote := false
 		for i, predicate := range block.Predicates {
@@ -201,6 +201,23 @@ func (state renderState) renderBlockBody(behavior Behavior, block sqlplan.QueryB
 				return "", nil, err
 			}
 			b.WriteString(fragment)
+			params = append(params, values...)
+			wrote = true
+		}
+		for _, m := range block.Membership {
+			left, err := RenderExpression(behavior, m.Left)
+			if err != nil {
+				return "", nil, err
+			}
+			relation, values, err := state.renderRelation(behavior, sqlplan.RelationRef{Input: &sqlplan.InputRef{Alias: m.Input}}, inputs, visible)
+			if err != nil {
+				return "", nil, err
+			}
+			if wrote {
+				b.WriteString(" AND ")
+			}
+			alias := behavior.QuoteIdentifier(m.Input)
+			b.WriteString(left + " IN (SELECT " + alias + "." + behavior.QuoteIdentifier(m.Column) + " FROM " + relation + " AS " + alias + ")")
 			params = append(params, values...)
 			wrote = true
 		}

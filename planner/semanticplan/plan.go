@@ -4,6 +4,7 @@ package semanticplan
 // already selected Renderer-compatible expressions; Planner owns query
 // structure and does not perform semantic lookup or dialect selection.
 type SemanticPlan struct {
+	RankedSet             *SemanticPlan
 	PolicyScope           string
 	Model                 ModelRef
 	Root                  DatasetRef

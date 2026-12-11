@@ -26,6 +26,9 @@ func cloneBlock(block QueryBlock) QueryBlock {
 		GroupBy:               cloneExprs(block.GroupBy),
 		OrderBy:               cloneOrders(block.OrderBy),
 	}
+	for _, m := range block.Membership {
+		out.Membership = append(out.Membership, SetMembership{Left: cloneExpr(m.Left), Input: m.Input, Column: m.Column})
+	}
 	if block.Limit != nil {
 		limit := *block.Limit
 		out.Limit = &limit

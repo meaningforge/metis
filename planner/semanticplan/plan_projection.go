@@ -104,6 +104,9 @@ func projectSemanticPlan(p *projector, plan *SemanticPlan) {
 		if plan.PolicyScope != "" {
 			p.text("policy_scope", plan.PolicyScope)
 		}
+		if plan.RankedSet != nil {
+			p.node("ranked_set", func() { projectSemanticPlan(p, plan.RankedSet) })
+		}
 		projectModelRef(p, "model", plan.Model)
 		projectDatasetRef(p, "root", plan.Root)
 		p.sequence("joins", len(plan.Joins), func(i int) { projectJoin(p, plan.Joins[i]) })

@@ -37,7 +37,7 @@ func TestOssieMultihopReference(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := scopedRuntime(t, raw, path)
-	// The B03 ranking and its consumer must see the same database snapshot.
+	// Compare the compiled and upstream results on the same snapshot.
 	tx, err := db.Begin()
 	if err != nil {
 		t.Fatal(err)
@@ -116,16 +116,7 @@ func TestOssieMultihopReference(t *testing.T) {
 				request.Dimensions = append(request.Dimensions, query.DimensionRef{Name: "emp.sal"})
 			}
 			if tc.name == "B3" {
-				// Compute the ranking on the same fixture. Never assume which departments win.
-				n := 2
-				rank := query.SemanticQuery{Project: request.Project, Model: request.Model,
-					Metrics: []query.MetricRef{{Name: "salary"}}, Dimensions: []query.DimensionRef{{Name: "emp.deptno"}},
-					OrderBy: []query.OrderBy{{Field: "salary", Direction: query.SortDesc}}, Limit: &n}
-				compiled, err := rt.Compile.Compile(context.Background(), service.CompileRequest{Query: rank, Dialect: "DUCKDB"})
-				if err != nil {
-					t.Fatal(err)
-				}
-				request.Filters = rankedDepartmentFilter(t, tx, compiled.SqlRenderResult)
+				request.TopN = &query.TopN{Dimension: "emp.deptno", Metric: "salary", Limit: 2}
 			}
 			switch tc.name {
 			case "A4":
@@ -158,34 +149,6 @@ func TestOssieMultihopReference(t *testing.T) {
 			}
 		})
 	}
-}
-
-func rankedDepartmentFilter(t *testing.T, tx *sql.Tx, ranked rendersql.SqlRenderResult) query.Predicate {
-	t.Helper()
-	rows, err := tx.Query(ranked.SQL, parameterValues(ranked)...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var departments []string
-	for rows.Next() {
-		var department sql.NullString
-		var payroll any
-		if err := rows.Scan(&department, &payroll); err != nil {
-			t.Fatal(err)
-		}
-		if department.Valid {
-			departments = append(departments, department.String)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	if len(departments) == 0 {
-		// An empty key set (or only a NULL key) matches no employee.
-		return query.Predicate{query.Leaf("emp.deptno", query.FilterIsNull, nil), query.Leaf("emp.deptno", query.FilterIsNotNull, nil)}
-	}
-	return query.Predicate{query.Leaf("emp.deptno", query.FilterIN, departments)}
 }
 
 // Both primary keys are non-NULL on actual source rows. Requiring them on
@@ -411,5 +374,76 @@ func TestSalaryRangeScopedAggregates(t *testing.T) {
 	}
 	if want := [][]any{{json.Number("175")}}; !reflect.DeepEqual(result.Rows, want) {
 		t.Fatalf("average salary = %#v, want %#v", result.Rows, want)
+	}
+}
+
+// Compile once, then change the winning department without changing the SQL.
+func TestRankedDepartmentMembership(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ranked.duckdb")
+	db, err := sql.Open("duckdb", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	exec := func(stmt string) {
+		t.Helper()
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`CREATE SCHEMA scott;
+ CREATE TABLE scott.emp(empno INT PRIMARY KEY, job VARCHAR, sal DECIMAL(8,2), deptno INT);
+ INSERT INTO scott.emp VALUES (1,'CLERK',100,10),(2,'BOSS',200,10),(3,'CLERK',300,20);`)
+	raw, err := os.ReadFile("testdata/scott_multihop.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := scopedRuntime(t, raw, path)
+	var q query.SemanticQuery
+	err = json.Unmarshal([]byte(`{"project":"sales","model":"scott_model","metrics":[{"name":"salary"},{"name":"employees"}],"filters":{"kind":"filter","filter":{"field":"emp.job","operator":"eq","value":"CLERK"}},"top_n":{"dimension":"emp.deptno","metric":"salary","limit":1}}`), &q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	// The membership applies to both homes of a fan-out before either metric is aggregated.
+	paired := q
+	paired.Metrics = []query.MetricRef{{Name: "salary"}, {Name: "colleagues"}}
+	paired.Filters = matchedRows("emp.empno", "colleague.empno")
+	compiled, err := rt.Compile.Compile(ctx, service.CompileRequest{Query: paired, Dialect: "DUCKDB"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	compareResultBags(t, db, compiled.SqlRenderResult, "VALUES (300,2)", 1)
+
+	for _, dialect := range []rendersql.SQLDialect{"DORIS", "CLICKHOUSE", "DUCKDB"} {
+		compiled, err := rt.Compile.Compile(ctx, service.CompileRequest{Query: q, Dialect: dialect})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(compiled.SqlRenderResult.SQL, " IN (SELECT ") {
+			t.Fatalf("%s lacks membership subquery: %s", dialect, compiled.SqlRenderResult.SQL)
+		}
+		if dialect == "DUCKDB" {
+			sql := compiled.SqlRenderResult
+			// Departments tie at 300. Ranking sees BOSS even though the outer filter excludes that row.
+			compareResultBags(t, db, sql, "VALUES (100,1)", 1)
+			exec("INSERT INTO scott.emp VALUES (4,'CLERK',300,20)")
+			compareResultBags(t, db, sql, "VALUES (600,2)", 1)
+			exec("INSERT INTO scott.emp VALUES (5,'CLERK',900,NULL)")
+			compareResultBags(t, db, sql, "VALUES (NULL,0)", 1)
+			exec("DELETE FROM scott.emp")
+			compareResultBags(t, db, sql, "VALUES (NULL,0)", 1)
+		}
+	}
+	exec("INSERT INTO scott.emp VALUES (6,'CLERK',250,30)")
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	result, err := rt.QueryMetrics.QueryMetrics(ctx, service.QueryMetricsRequest{Query: q})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Rows) != 1 || len(result.Rows[0]) != 2 || result.Rows[0][1] != json.Number("1") {
+		t.Fatalf("execution returned %#v", result.Rows)
 	}
 }

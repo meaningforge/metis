@@ -51,6 +51,7 @@ func (d *Dimension) UnmarshalJSON(data []byte) error {
 func NewDimension(name string) Dimension { return Dimension{Name: name} }
 
 type QueryRequest struct {
+	TopN       *query.TopN     `json:"top_n,omitempty"`
 	Model      string          `json:"model,omitempty"`
 	Metrics    []string        `json:"metrics,omitempty"`
 	Dimensions []Dimension     `json:"dimensions,omitempty"`
@@ -168,7 +169,7 @@ func resolveModelName(doc *ossie.Document, requested string) (string, error) {
 }
 
 func toSemanticQuery(model string, req QueryRequest) (query.SemanticQuery, error) {
-	q := query.SemanticQuery{Project: OfflineProject, Model: model, Limit: req.Limit}
+	q := query.SemanticQuery{Project: OfflineProject, Model: model, Limit: req.Limit, TopN: req.TopN}
 	for _, name := range req.Metrics {
 		if strings.TrimSpace(name) != "" {
 			q.Metrics = append(q.Metrics, query.MetricRef{Name: strings.TrimSpace(name)})

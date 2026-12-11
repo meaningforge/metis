@@ -27,17 +27,20 @@ type DimensionRef struct {
 type FilterOperator string
 
 const (
-	FilterEQ        FilterOperator = "eq"
-	FilterNEQ       FilterOperator = "neq"
-	FilterGT        FilterOperator = "gt"
-	FilterGTE       FilterOperator = "gte"
-	FilterLT        FilterOperator = "lt"
-	FilterLTE       FilterOperator = "lte"
-	FilterIN        FilterOperator = "in"
-	FilterNotIn     FilterOperator = "not_in"
-	FilterBetween   FilterOperator = "between"
-	FilterIsNull    FilterOperator = "is_null"
-	FilterIsNotNull FilterOperator = "is_not_null"
+	// FilterInRankedSet is the resolver's row-membership predicate for TopN.
+	// Public requests supply a top_n specification with both the key and score.
+	FilterInRankedSet FilterOperator = "in_ranked_set"
+	FilterEQ          FilterOperator = "eq"
+	FilterNEQ         FilterOperator = "neq"
+	FilterGT          FilterOperator = "gt"
+	FilterGTE         FilterOperator = "gte"
+	FilterLT          FilterOperator = "lt"
+	FilterLTE         FilterOperator = "lte"
+	FilterIN          FilterOperator = "in"
+	FilterNotIn       FilterOperator = "not_in"
+	FilterBetween     FilterOperator = "between"
+	FilterIsNull      FilterOperator = "is_null"
+	FilterIsNotNull   FilterOperator = "is_not_null"
 )
 
 type Filter struct {
@@ -136,7 +139,32 @@ type QueryIntent string
 
 const QueryIntentDistinctValues QueryIntent = "distinct_values"
 
+// TopN restricts source rows to the highest-scoring members of a dimension.
+// Ranking is independent of the outer filters and output grain.
+type TopN struct {
+	Dimension string `json:"dimension" jsonschema:"Dimension whose members are ranked."`
+	Metric    string `json:"metric" jsonschema:"Metric used to score each member, highest first."`
+	Limit     int    `json:"limit" jsonschema:"Positive maximum number of members."`
+}
+
+// RankingQuery defines the independent grouped relation used for membership.
+func (n TopN) RankingQuery(project, model string) SemanticQuery {
+	return SemanticQuery{
+		Project: project, Model: model,
+		Dimensions: []DimensionRef{{Name: n.Dimension}},
+		Metrics:    []MetricRef{{Name: n.Metric}},
+		OrderBy:    []OrderBy{{Field: n.Metric, Direction: SortDesc}, {Field: n.Dimension, Direction: SortAsc}},
+		Limit:      &n.Limit,
+	}
+}
+
+func (n *TopN) UnmarshalJSON(data []byte) error {
+	type fields TopN
+	return strictUnmarshal(data, (*fields)(n))
+}
+
 type SemanticQuery struct {
+	TopN       *TopN          `json:"top_n,omitempty"`
 	Project    string         `json:"project"`
 	Model      string         `json:"model"`
 	Intent     QueryIntent    `json:"intent,omitempty"`
@@ -157,7 +185,7 @@ func (q *SemanticQuery) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return err
 	}
-	allowed := map[string]bool{"project": true, "model": true, "intent": true, "metrics": true, "dimensions": true, "filters": true, "order_by": true, "limit": true}
+	allowed := map[string]bool{"project": true, "model": true, "intent": true, "metrics": true, "dimensions": true, "filters": true, "order_by": true, "limit": true, "top_n": true}
 	for field := range fields {
 		if !allowed[field] {
 			return fmt.Errorf("semantic query contains unknown field %q", field)

@@ -404,6 +404,12 @@ func fillValue(value reflect.Value, seed, path string) []string {
 	if !value.CanSet() {
 		return nil
 	}
+	// The outer plan exercises every field. Seed the nested plan at one finite depth.
+	if value.Type() == reflect.TypeOf((*semanticplan.SemanticPlan)(nil)) {
+		limit := 2
+		value.Set(reflect.ValueOf(&semanticplan.SemanticPlan{Limit: &limit, Requested: []string{seed}}))
+		return nil
+	}
 	if construct, ok := seeders[value.Type()]; ok {
 		value.Set(construct(seed))
 		if _, ok := contracts[value.Type()]; !ok && hasUnexportedStorage(value.Type()) {

@@ -13,6 +13,14 @@ func ValidateSemanticPlan(plan *SemanticPlan) error {
 	if plan == nil {
 		return fmt.Errorf("semantic plan is required")
 	}
+	if r := plan.RankedSet; r != nil {
+		if r.RankedSet != nil || r.Model != plan.Model || r.PolicyScope != plan.PolicyScope || len(r.Groups) != 1 || len(r.Sorts) == 0 || r.Limit == nil || *r.Limit <= 0 {
+			return fmt.Errorf("invalid ranked dimension set")
+		}
+		if err := ValidateSemanticPlan(r); err != nil {
+			return err
+		}
+	}
 	if err := validateRelationPolicies(plan); err != nil {
 		return err
 	}

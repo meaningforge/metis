@@ -118,6 +118,9 @@ func buildQueryExplanation(plan *semanticplan.SemanticPlan) (*QueryExplanation, 
 			explanation.Dimensions = append(explanation.Dimensions, projection.Name)
 		}
 	}
+	if rank := plan.RankedSet; rank != nil {
+		explanation.Steps = append(explanation.Steps, ExplanationStep{Kind: ExplanationQueryFilter, Subject: rank.Groups[0].Name, DependsOn: []string{rank.Sorts[0].Name}, Details: map[string]any{"top_n": *rank.Limit}})
+	}
 	appendNodeDAGEvidence(explanation, plan.Nodes, plan.Output.Grain, semanticExplanation)
 	if len(plan.Nodes) == 0 {
 		appendFlatPlanEvidence(explanation, plan)

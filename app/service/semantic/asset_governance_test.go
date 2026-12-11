@@ -203,3 +203,12 @@ func TestAssetVisibilityInvalidDecisionFailsClosed(t *testing.T) {
 		t.Fatalf("invalid decision error = %v", err)
 	}
 }
+
+func TestHiddenRankingMetricCannotFilterVisibleResults(t *testing.T) {
+	discovery := governedDiscovery(t, nil)
+	q := query.SemanticQuery{Project: "finance", Model: "sales", Metrics: []query.MetricRef{{Name: "public_revenue"}}, TopN: &query.TopN{Dimension: "orders.region", Metric: "secret_revenue", Limit: 1}}
+	err := discovery.authorizeSemanticQueryAssets(context.Background(), q, ProjectActionExecute)
+	if errorCode(err) != serrors.ErrMetricNotFound {
+		t.Fatalf("hidden ranking metric: %v", err)
+	}
+}

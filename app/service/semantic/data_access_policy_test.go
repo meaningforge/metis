@@ -232,3 +232,34 @@ func TestAllExecutionEntrypointsRejectBeforeBackend(t *testing.T) {
 		})
 	}
 }
+
+func TestRankedMembershipSharesPolicySnapshot(t *testing.T) {
+	s := attributionServiceForTest(t).compile
+	calls := 0
+	s.WithDataAccessPolicy(dataPolicyFunc(func(_ context.Context, r policy.Request) (policy.Decision, error) {
+		calls++
+		fields := map[string]bool{}
+		for _, source := range r.Sources {
+			for _, field := range source.RequiredFields {
+				fields[field.Field] = true
+			}
+		}
+		if !fields["amount"] || !fields["sessions"] || !fields["region"] {
+			t.Fatalf("incomplete ranking workload: %v", fields)
+		}
+		return channelDataPolicy(r), nil
+	}))
+	req := CompileRequest{Dialect: "DUCKDB", Query: query.SemanticQuery{Project: "analytics", Model: "sales", Metrics: []query.MetricRef{{Name: "sessions"}}, TopN: &query.TopN{Dimension: "orders.region", Metric: "revenue", Limit: 2}}}
+	compiled, err := s.Compile(dataPolicyContext(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || strings.Count(compiled.SqlRenderResult.SQL, "SELECT * FROM") != 2 || len(compiled.SqlRenderResult.Parameters) != 2 {
+		t.Fatalf("expected one decision applied to both scans: calls=%d, result=%+v", calls, compiled.SqlRenderResult)
+	}
+	for _, p := range compiled.SqlRenderResult.Parameters {
+		if p.Value != "private-policy-value" {
+			t.Fatal("missing policy binding")
+		}
+	}
+}

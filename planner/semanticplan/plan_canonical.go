@@ -9,6 +9,7 @@ func CanonicalizeFingerprintSets(plan *SemanticPlan) {
 	if plan == nil {
 		return
 	}
+	CanonicalizeFingerprintSets(plan.RankedSet)
 	for i := range plan.Projections {
 		plan.Projections[i].Datasets = normalizeStringSet(plan.Projections[i].Datasets)
 	}

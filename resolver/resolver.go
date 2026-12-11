@@ -73,7 +73,10 @@ func (r *Resolver) Resolve(ctx context.Context, q query.SemanticQuery) (*Semanti
 	if err != nil {
 		return nil, err
 	}
-	model := modelLookup.ManifestModel()
+	return resolveModelQuery(q, modelLookup.ManifestModel())
+}
+
+func resolveModelQuery(q query.SemanticQuery, model *manifest.ModelIndex) (*SemanticQuerySpec, error) {
 	out := &SemanticQuerySpec{Project: q.Project, Model: model, Intent: q.Intent, Limit: q.Limit}
 	neededDatasets := map[string]struct{}{}
 	for _, ref := range q.Metrics {
@@ -119,6 +122,22 @@ func (r *Resolver) Resolve(ctx context.Context, q query.SemanticQuery) (*Semanti
 		}
 		neededDatasets[h.Dataset] = struct{}{}
 		out.Dimensions = append(out.Dimensions, ResolvedDimension{Name: ref.Name, Grain: ref.Grain, Dataset: h.Dataset, Field: h.Field, CustomCalendar: customCalendar})
+	}
+	if n := q.TopN; n != nil {
+		if n.Limit <= 0 {
+			return nil, invalidQuery("top_n limit must be positive", nil)
+		}
+		key, err := model.Dimension(n.Dimension)
+		if err != nil {
+			return nil, err
+		}
+		out.RankedSet, err = resolveModelQuery(n.RankingQuery(q.Project, q.Model), model)
+		if err != nil {
+			return nil, err
+		}
+
+		out.Filters = append(out.Filters, ResolvedFilter{Filter: query.Leaf(n.Dimension, query.FilterInRankedSet, nil), Kind: FilterTargetField, Dataset: key.Dataset, Field: key.Field})
+		neededDatasets[key.Dataset] = struct{}{}
 	}
 	hasMetricFilter := false
 	var existenceFilters []query.Filter
@@ -194,6 +213,7 @@ func (r *Resolver) Resolve(ctx context.Context, q query.SemanticQuery) (*Semanti
 		out.Relationships = append(out.Relationships, pathPlan.Relationships...)
 		return out, nil
 	}
+	var err error
 	out.EvaluationMetrics, err = resolveEvaluationMetrics(model, evaluationNames)
 	if err != nil {
 		return nil, err

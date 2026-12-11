@@ -72,7 +72,7 @@ func joinedFilterDefinesMembership(root string, predicates []semanticplan.Predic
 func nullRejectingFilter(operator query.FilterOperator) bool {
 	switch operator {
 	case query.FilterEQ, query.FilterNEQ, query.FilterGT, query.FilterGTE, query.FilterLT, query.FilterLTE,
-		query.FilterIN, query.FilterNotIn, query.FilterBetween, query.FilterIsNotNull:
+		query.FilterIN, query.FilterInRankedSet, query.FilterNotIn, query.FilterBetween, query.FilterIsNotNull:
 		return true
 	default:
 		return false
