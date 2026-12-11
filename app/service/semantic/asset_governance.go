@@ -318,6 +318,30 @@ func (s *DiscoveryService) authorizeSemanticQueryAssets(ctx context.Context, sem
 			return err
 		}
 	}
+	if len(sourceDatasets) == 0 && len(semanticQuery.Dimensions) > 0 && ossie.HasMetricScopes(model.Model) {
+		dimensions := make([]string, 0, len(semanticQuery.Dimensions))
+		for _, ref := range semanticQuery.Dimensions {
+			if dimension, err := model.Dimension(ref.Name); err == nil {
+				dimensions = append(dimensions, dimension.Dataset)
+			}
+		}
+		targets := make([]string, 0, len(targetDimensions))
+		for target := range targetDimensions {
+			targets = append(targets, target)
+		}
+		if plan, err := model.ResolveDimensionAnchor(dimensions, targets); err == nil {
+			for _, dataset := range plan.RequiredDatasets {
+				if !checkDataset(dataset) {
+					return modelNotFound(semanticQuery.Model)
+				}
+			}
+			for _, relationship := range plan.Relationships {
+				if !checkDataset(relationship.From) || !checkDataset(relationship.To) || !s.canAccessAsset(ctx, semanticQuery.Project, action, AssetRelationship, relationshipAssetRef(semanticQuery.Model, relationship.Name), relationship.CustomExtensions) {
+					return &serrors.Error{Code: serrors.ErrDimensionNotFound, Message: "dimension path is unavailable"}
+				}
+			}
+		}
+	}
 	for source := range sourceDatasets {
 		for target, dimensionName := range targetDimensions {
 			plan, pathErr := model.ResolveDatasetPaths(source, []string{target})

@@ -15,6 +15,12 @@ func queryMetricsInputSchema() *jsonschema.Schema {
 		panic(fmt.Sprintf("build query_metrics MCP input schema: %v", err))
 	}
 	attachPredicateSchema(schema)
-	schema.OneOf = []*jsonschema.Schema{{Required: []string{"output_metrics"}}, {Required: []string{"metric_rows"}}}
+	minGroups := 1
+	schema.OneOf = []*jsonschema.Schema{
+		{Required: []string{"output_metrics"}},
+		{Required: []string{"metric_rows"}},
+		{Required: []string{"group_by"}, Properties: map[string]*jsonschema.Schema{"group_by": {MinItems: &minGroups}},
+			Not: &jsonschema.Schema{AnyOf: []*jsonschema.Schema{{Required: []string{"output_metrics"}}, {Required: []string{"metric_rows"}}}}},
+	}
 	return schema
 }

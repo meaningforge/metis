@@ -55,6 +55,10 @@ func NewRelationshipGraph(relationships []*ossie.Relationship) *RelationshipGrap
 }
 
 func (g *RelationshipGraph) ShortestPath(from, to string) ([]*ossie.Relationship, error) {
+	return g.shortestPath(from, to, false, nil)
+}
+
+func (g *RelationshipGraph) shortestPath(from, to string, directed bool, excluded *ossie.Relationship) ([]*ossie.Relationship, error) {
 	if from == to {
 		return nil, nil
 	}
@@ -77,6 +81,9 @@ func (g *RelationshipGraph) ShortestPath(from, to string) ([]*ossie.Relationship
 			continue
 		}
 		for _, rel := range g.adjacency[cur.node] {
+			if rel == excluded || (directed && (rel.From != cur.node || rel.Cross || rel.ManyToMany || rel.Between)) {
+				continue
+			}
 			next := rel.To
 			if rel.To == cur.node {
 				next = rel.From
@@ -138,6 +145,42 @@ func (g *RelationshipGraph) CanReachDirected(from, to string) bool {
 }
 
 func (m *ModelIndex) ResolveDatasetPaths(root string, requiredDatasets []string) (*DatasetPathPlan, error) {
+	return m.resolveDatasetPaths(root, requiredDatasets, false)
+}
+
+// ResolveDimensionAnchor selects a wide-table anchor from the projected
+// dimensions. Filters and ordering only add paths after selection.
+func (m *ModelIndex) ResolveDimensionAnchor(dimensions, required []string) (*DatasetPathPlan, error) {
+	anchors := map[string]bool{}
+	seen := map[string]bool{}
+	for _, from := range dimensions {
+		if seen[from] {
+			continue
+		}
+		seen[from] = true
+		reachesAll := true
+		for _, to := range dimensions {
+			if _, err := m.Graph.shortestPath(from, to, true, nil); err != nil {
+				if apiErr, ok := err.(*serrors.Error); !ok || apiErr.Code != serrors.ErrAmbiguousRelationshipPath {
+					reachesAll = false
+					break
+				}
+			}
+		}
+		if reachesAll {
+			anchors[from] = true
+		}
+	}
+	if len(anchors) > 1 {
+		return nil, &serrors.Error{Code: serrors.ErrAmbiguousRelationshipPath, Message: "multiple dimension datasets qualify as the query anchor"}
+	}
+	for anchor := range anchors {
+		return m.resolveDatasetPaths(anchor, append(append([]string(nil), required...), dimensions...), true)
+	}
+	return nil, &serrors.Error{Code: serrors.ErrInvalidQuery, Message: "no dimension dataset can reach all selected dimensions"}
+}
+
+func (m *ModelIndex) resolveDatasetPaths(root string, requiredDatasets []string, directed bool) (*DatasetPathPlan, error) {
 	if m == nil || m.Graph == nil {
 		return nil, &serrors.Error{Code: serrors.ErrInvalidModel, Message: "relationship graph is not available"}
 	}
@@ -155,9 +198,22 @@ func (m *ModelIndex) ResolveDatasetPaths(root string, requiredDatasets []string)
 	plan := &DatasetPathPlan{Root: root, RequiredDatasets: required}
 	relationships := map[string]*ossie.Relationship{}
 	for _, dataset := range required {
-		path, err := m.Graph.ShortestPath(root, dataset)
+		path, err := m.Graph.shortestPath(root, dataset, directed, nil)
 		if err != nil {
 			return nil, err
+		}
+		if directed {
+			// Any distinct simple path must omit at least one edge of the
+			// shortest path. Look for alternatives even if they are longer.
+			for _, edge := range path {
+				alternative, err := m.Graph.shortestPath(root, dataset, true, edge)
+				if apiErr, ok := err.(*serrors.Error); ok && apiErr.Code == serrors.ErrAmbiguousRelationshipPath {
+					return nil, err
+				}
+				if err == nil {
+					return nil, ambiguousRelationshipError(root, dataset, [][]*ossie.Relationship{path, alternative})
+				}
+			}
 		}
 		plan.Paths = append(plan.Paths, DatasetPath{Dataset: dataset, Relationships: append([]*ossie.Relationship(nil), path...)})
 		for _, relationship := range path {
