@@ -22,9 +22,18 @@ func (r *Resolver) ResolveForRenderer(ctx context.Context, q query.SemanticQuery
 	if err != nil {
 		return nil, err
 	}
+	if resolved.RankedSet != nil {
+		if _, err := r.selectForRenderer(resolved.RankedSet, renderer); err != nil {
+			return nil, err
+		}
+	}
 	if err := validateResolvedQueryIntent(q, resolved); err != nil {
 		return nil, err
 	}
+	return r.selectForRenderer(resolved, renderer)
+}
+
+func (r *Resolver) selectForRenderer(resolved *SemanticQuerySpec, renderer renderer.Renderer) (*SemanticQuerySpec, error) {
 	if err := applyMetricTimeBindings(resolved); err != nil {
 		return nil, err
 	}

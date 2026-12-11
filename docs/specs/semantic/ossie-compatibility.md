@@ -317,10 +317,15 @@ B19 filters `colleague.job = SALESMAN` through the nonunique department
 key and groups salary by `emp.job`. Four matching salespeople in one
 department contribute one membership match per employee after deduplication.
 B01 uses the ordinary employee-to-department relationship and B06 groups the
-salary-range match by department. B03 uses two structured queries on one
-database snapshot: rank departments by payroll with a limit of two, then
-filter employee jobs by the returned department keys. This comparison exercises
-a two-query workflow for the upstream top-N subquery.
+salary-range match by department. B03 uses a single structured query with
+`"top_n": {"dimension": "emp.deptno", "metric": "salary", "limit": 2}`.
+Core ranks departments by total salary, selects at most two keys, and filters
+employee rows by those keys before grouping by job. The rank and the outer
+aggregation execute in one SQL statement and share a data-policy decision.
+Outer query filters affect only the final population. Equal scores are ordered
+by ascending dimension key. A selected NULL key matches no outer rows under
+SQL membership semantics. The outer query's order and limit apply independently.
+
 
 ## Reproducing the dbt revenue case
 

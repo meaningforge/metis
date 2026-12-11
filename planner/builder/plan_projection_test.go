@@ -299,7 +299,7 @@ func planFieldDispositions() []planFieldDisposition {
 		{
 			typ: reflect.TypeOf(semanticplan.SemanticPlan{}),
 			projected: []string{
-				"Model", "Root", "Joins", "Projections", "Predicates", "BooleanPredicates", "RelationshipExistence", "Groups", "Sorts",
+				"RankedSet", "Model", "Root", "Joins", "Projections", "Predicates", "BooleanPredicates", "RelationshipExistence", "Groups", "Sorts",
 				"Limit", "SharedGrain", "DenseCalendar", "CustomDenseCalendar",
 				"Requested", "Nodes", "Output", "PolicyScope",
 			},

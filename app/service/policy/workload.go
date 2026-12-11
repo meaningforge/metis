@@ -14,8 +14,9 @@ import (
 // results prepared by the operation's Resolver and metric-evaluation boundary.
 // Multi-query operations collect their union before evaluating a policy once.
 type ResolvedWork struct {
-	Query      *resolver.SemanticQuerySpec
-	Evaluation *evaluation.MetricEvaluationPlan
+	Query            *resolver.SemanticQuerySpec
+	Evaluation       *evaluation.MetricEvaluationPlan
+	RankedEvaluation *evaluation.MetricEvaluationPlan
 }
 
 // CollectWorkload builds canonical bounded policy input without constructing
@@ -25,11 +26,18 @@ func CollectWorkload(principal auth.Principal, projectID string, queries []Resol
 	if len(queries) == 0 || len(queries) > MaxSources {
 		return Request{}, ErrInvalid
 	}
+	expanded := make([]ResolvedWork, 0, len(queries))
+	for _, item := range queries {
+		expanded = append(expanded, item)
+		if item.Query != nil && item.Query.RankedSet != nil {
+			expanded = append(expanded, ResolvedWork{Query: item.Query.RankedSet, Evaluation: item.RankedEvaluation})
+		}
+	}
 	req := Request{Principal: principal, ProjectID: projectID}
 	models := map[string]*resolver.SemanticQuerySpec{}
 	sources := map[DatasetRef]map[FieldRef]bool{}
 	fieldCount := 0
-	for _, work := range queries {
+	for _, work := range expanded {
 		q := work.Query
 		if q == nil || q.Project != projectID || q.Model == nil || q.Model.Model == nil {
 			return Request{}, ErrInvalid

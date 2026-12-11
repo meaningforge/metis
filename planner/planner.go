@@ -29,14 +29,29 @@ func New(optimizers ...*optimizer.Optimizer) *Planner {
 // Plan constructs a SemanticPlan through builder and applies the selected
 // optimizer. SemanticPlan itself is owned and exposed by semanticplan.
 func (p *Planner) Plan(ctx context.Context, q *resolver.SemanticQuerySpec, selectedRenderer renderer.Renderer) (result *semanticplan.SemanticPlan, err error) {
-	return p.planPrepared(ctx, q, nil, false, selectedRenderer, "", nil)
+	return p.planWithRanking(ctx, q, nil, nil, false, selectedRenderer, "", nil)
 }
 
 // PlanPrepared resumes orchestration after application preflight has consumed
 // the one metric-evaluation plan. Bound relation policies enter before the
 // optimizer; no Principal or policy adapter crosses the planner boundary.
-func (p *Planner) PlanPrepared(ctx context.Context, q *resolver.SemanticQuerySpec, metricPlan *evaluation.MetricEvaluationPlan, selectedRenderer renderer.Renderer, scope string, policies map[string]*semanticplan.RelationPolicy) (*semanticplan.SemanticPlan, error) {
-	return p.planPrepared(ctx, q, metricPlan, true, selectedRenderer, scope, policies)
+func (p *Planner) PlanPrepared(ctx context.Context, q *resolver.SemanticQuerySpec, metricPlan, rankedMetricPlan *evaluation.MetricEvaluationPlan, selectedRenderer renderer.Renderer, scope string, policies map[string]*semanticplan.RelationPolicy) (*semanticplan.SemanticPlan, error) {
+	return p.planWithRanking(ctx, q, metricPlan, rankedMetricPlan, true, selectedRenderer, scope, policies)
+}
+
+func (p *Planner) planWithRanking(ctx context.Context, q *resolver.SemanticQuerySpec, outer, ranked *evaluation.MetricEvaluationPlan, prepared bool, selected renderer.Renderer, scope string, policies map[string]*semanticplan.RelationPolicy) (*semanticplan.SemanticPlan, error) {
+	plan, err := p.planPrepared(ctx, q, outer, prepared, selected, scope, policies)
+	if err != nil || q.RankedSet == nil {
+		return plan, err
+	}
+	plan.RankedSet, err = p.planPrepared(ctx, q.RankedSet, ranked, prepared, selected, scope, policies)
+	if err != nil {
+		return nil, err
+	}
+	if err := semanticplan.ValidateSemanticPlan(plan); err != nil {
+		return nil, err
+	}
+	return plan, nil
 }
 
 func (p *Planner) planPrepared(ctx context.Context, q *resolver.SemanticQuerySpec, evaluationPlan *evaluation.MetricEvaluationPlan, prepared bool, selectedRenderer renderer.Renderer, scope string, policies map[string]*semanticplan.RelationPolicy) (result *semanticplan.SemanticPlan, err error) {

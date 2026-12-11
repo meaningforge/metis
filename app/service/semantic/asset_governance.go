@@ -274,6 +274,14 @@ func (s *DiscoveryService) authorizeSemanticQueryAssets(ctx context.Context, sem
 			return err
 		}
 	}
+	if n := semanticQuery.TopN; n != nil {
+		if err := checkDimension(n.Dimension); err != nil {
+			return err
+		}
+		if err := s.authorizeSemanticQueryAssets(ctx, n.RankingQuery(semanticQuery.Project, semanticQuery.Model), action); err != nil {
+			return err
+		}
+	}
 	for _, field := range semanticQueryFields(semanticQuery) {
 		if model.Metrics[field] != nil {
 			if err := checkMetric(field); err != nil {
@@ -434,6 +442,18 @@ func (s *DiscoveryService) semanticQueryGovernanceWarnings(semanticQuery query.S
 	for _, dimension := range semanticQuery.Dimensions {
 		if err := appendDimension(dimension.Name); err != nil {
 			return nil, err
+		}
+	}
+	if n := semanticQuery.TopN; n != nil {
+		if err := appendDimension(n.Dimension); err != nil {
+			return nil, err
+		}
+		inner, err := s.semanticQueryGovernanceWarnings(n.RankingQuery(semanticQuery.Project, semanticQuery.Model))
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range inner {
+			warnings[w.AssetRef] = w
 		}
 	}
 	for _, field := range semanticQueryFields(semanticQuery) {

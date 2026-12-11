@@ -64,7 +64,7 @@ func (s *QueryMetricsService) PrepareValidation(ctx context.Context, q query.Sem
 	if err != nil {
 		return out, err
 	}
-	plan, err := s.compile.planner.PlanPrepared(ctx, work[0].Query, work[0].Evaluation, route.Backend.Renderer, constraints.scope, constraints.models[q.Model])
+	plan, err := s.compile.planner.PlanPrepared(ctx, work[0].Query, work[0].Evaluation, work[0].RankedEvaluation, route.Backend.Renderer, constraints.scope, constraints.models[q.Model])
 	if err != nil {
 		return out, err
 	}
