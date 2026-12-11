@@ -118,7 +118,7 @@ runtime consumes after migration.
 
 With `OSSIE_GIT_DIR` pointing to an Apache Ossie Git object database containing
 the pinned 0.3 revision, run
-`CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run 'TestOssieMultihopReference|TestSalaryRangeScopedAggregates|TestScopedAggregateAcrossTwoFanouts|TestScopedAggregateEmployeeRoles' -count=1`.
+`CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run 'TestOssieMultihopReference|TestSalaryRangeScopedAggregates|TestScopedAggregateAcrossTwoFanouts|TestScopedAggregateEmployeeRoles|TestScopedOuterJoinTotalsWithoutMatches' -count=1`.
 The upstream comparison executes the Métis query and the pinned reference SQL
 on the same SCOTT data, checking every row and its multiplicity.
 [A06](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/a06_nulls_follow_aggregate.ost)
@@ -183,6 +183,29 @@ scoped aggregate counts a home primary key once per output group. B08 uses
 this edge for employees and colleagues in the same department. B08a uses the
 same declaration on `report.mgr = pet.empno` to aggregate both wages and pet
 ages by species. Migration preserves the declaration between 0.2 and 0.3.
+
+### Ungrouped totals with unmatched rows
+
+For an ungrouped query that requests measures from two related datasets,
+choose which source rows contribute using the existing field filters. A
+non-null primary-key filter on one role retains all its rows. Each measure
+from the other role then sees only rows that match the preserved role.
+Leaving both roles unfiltered gives each measure its full home population.
+For the SCOTT employee-to-pet relationship, the pinned results are:
+
+| Population | Fields filtered with `is_not_null` | Employee count | Pet count | Sum of pet ages |
+| --- | --- | ---: | ---: | ---: |
+| Inner (B09a) | `emp.empno`, `pet.pname` | 5 | 7 | 30 |
+| Left (B10a), preserve employees | `emp.empno` | 14 | 7 | 30 |
+| Right (B11a), preserve pets | `pet.pname` | 5 | 8 | 34 |
+| Full (B12a), preserve both | None | 14 | 8 | 34 |
+
+Each aggregate counts real input rows by its own primary key. When no pets
+match a preserved employee, the matched pet count is zero and the matched
+sum of ages is NULL. The same cases cover employees and managers in B09–B12.
+See the upstream [left](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b10_left_join_null_padding.ost),
+[right](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b11_right_join_keeps_non_managers.ost)
+and [full outer join](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b12_full_join_each_row_once.ost) cases.
 
 ## Reproducing the dbt revenue case
 
