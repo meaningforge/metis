@@ -263,3 +263,31 @@ func TestRankedMembershipSharesPolicySnapshot(t *testing.T) {
 		}
 	}
 }
+
+func TestMetricRowsShareOneDataPolicyDecision(t *testing.T) {
+	s := attributionServiceForTest(t).compile
+	calls := 0
+	s.WithDataAccessPolicy(dataPolicyFunc(func(_ context.Context, r policy.Request) (policy.Decision, error) {
+		calls++
+		fields := map[string]bool{}
+		for _, source := range r.Sources {
+			for _, f := range source.RequiredFields {
+				fields[f.Field] = true
+			}
+		}
+		if !fields["amount"] || !fields["region"] || !fields["sessions"] {
+			t.Fatalf("incomplete aggregate branch workload %v", fields)
+		}
+		return channelDataPolicy(r), nil
+	}))
+	result, err := s.Compile(dataPolicyContext(), CompileRequest{Dialect: "DUCKDB", Query: query.SemanticQuery{
+		Project: "analytics", Model: "sales", MetricRows: []query.MetricRow{{Metric: "revenue", Label: "regional", AverageOver: "orders.region"}, {Metric: "sessions", Label: "all"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	params := result.SqlRenderResult.Parameters
+	if calls != 1 || len(params) != 4 || params[0].Value != "regional" || params[1].Value != "private-policy-value" || params[2].Value != "all" || params[3].Value != "private-policy-value" {
+		t.Fatalf("decision count %d, unexpected bindings %v", calls, params)
+	}
+}

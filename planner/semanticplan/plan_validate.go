@@ -15,13 +15,17 @@ func ValidateSemanticPlan(plan *SemanticPlan) error {
 	}
 	for _, input := range plan.Inputs {
 		r := input.Query
-		if r == nil || len(r.Inputs) > 0 || r.Model != plan.Model || r.PolicyScope != plan.PolicyScope {
+		if r == nil || r.ResultSet != nil || (len(r.Inputs) > 0 && input.Kind != query.ResultBranch) || r.Model != plan.Model || r.PolicyScope != plan.PolicyScope {
 			return fmt.Errorf("invalid nested query scope")
 		}
 		switch input.Kind {
 		case query.RankedMembers:
 			if len(r.Groups) != 1 || len(r.Sorts) == 0 || r.Limit == nil || *r.Limit <= 0 {
 				return fmt.Errorf("invalid ranked dimension set")
+			}
+		case query.ResultBranch:
+			if plan.ResultSet == nil {
+				return fmt.Errorf("result branch without result contract")
 			}
 		case query.MetricThreshold:
 			if len(r.Groups) > 1 || len(r.Projections) != 1+len(r.Groups) {

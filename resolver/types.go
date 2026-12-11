@@ -86,6 +86,7 @@ type ResolvedOrderBy struct {
 // resolution. It contains request-specific evidence, never global topology,
 // runtime placement, logical plan shape, or rendered SQL.
 type SemanticQuerySpec struct {
+	ResultSet   *query.ResultSet
 	Inputs      []query.Input[*SemanticQuerySpec]
 	Project     string
 	Model       *manifest.ModelIndex
@@ -110,6 +111,16 @@ type SemanticQuerySpec struct {
 	OrderBy               []ResolvedOrderBy
 	FieldExpressions      map[string]expression.ResolvedExpression
 	Limit                 *int
+}
+
+// InputQueries enumerates the independently resolved descendants in planning order.
+func (q *SemanticQuerySpec) InputQueries() []*SemanticQuerySpec {
+	var descendants []*SemanticQuerySpec
+	for _, in := range q.Inputs {
+		descendants = append(descendants, in.Query)
+		descendants = append(descendants, in.Query.InputQueries()...)
+	}
+	return descendants
 }
 
 func (q *SemanticQuerySpec) FieldExpression(dataset, name string) (expression.ResolvedExpression, bool) {

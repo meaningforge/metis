@@ -72,12 +72,23 @@ func BuildSQLPlan(plan *semanticplan.SemanticPlan, renderer renderer.Renderer) (
 			return nil, err
 		}
 	}
+	var siblings []*sqlplan.Plan
 	for _, input := range plan.Inputs {
 		inner, err := BuildSQLPlan(input.Query, renderer)
 		if err != nil {
 			return nil, err
 		}
+		if input.Kind == query.ResultBranch {
+			siblings = append(siblings, inner)
+			continue
+		}
 		if err := bindFilterQuery(physical, inner, input); err != nil {
+			return nil, err
+		}
+	}
+	if plan.ResultSet != nil {
+		physical, err = combineResultBranches(plan, append([]*sqlplan.Plan{physical}, siblings...))
+		if err != nil {
 			return nil, err
 		}
 	}

@@ -295,6 +295,8 @@ type AgentOrderByParam struct {
 // AgentCompileRequest keeps semantic intent compact. Dialect selects the
 // compile-only physical SQL output and never describes runtime placement.
 type AgentCompileRequest struct {
+	IncludeTotal            bool                    `json:"include_total,omitempty"`
+	MetricRows              []query.MetricRow       `json:"metric_rows,omitempty" jsonschema:"Labeled numeric metric rows, optionally averaged over a dimension. An alternative to output_metrics."`
 	MetricComparison        *query.MetricComparison `json:"metric_comparison,omitempty" jsonschema:"Compare a row dimension to a metric globally or within a partition dimension."`
 	TopN                    *query.TopN             `json:"top_n,omitempty" jsonschema:"Keep members of a dimension ranked by a metric before aggregating the result. Use canonical dimension and metric refs."`
 	ProjectID               string                  `json:"project_id,omitempty" jsonschema:"Explicit project override only. Omit when an active project is configured; never use a model name."`
@@ -312,11 +314,13 @@ type AgentCompileRequest struct {
 // has no dialect or physical placement fields because a project's configured
 // DataSource type selects the Backend and its Renderer.
 type AgentQueryMetricsRequest struct {
+	IncludeTotal            bool                    `json:"include_total,omitempty"`
+	MetricRows              []query.MetricRow       `json:"metric_rows,omitempty" jsonschema:"Labeled numeric metric rows, optionally averaged over a dimension. An alternative to output_metrics."`
 	MetricComparison        *query.MetricComparison `json:"metric_comparison,omitempty" jsonschema:"Compare a row dimension to a metric globally or within a partition dimension."`
 	TopN                    *query.TopN             `json:"top_n,omitempty" jsonschema:"Keep members of a dimension ranked by a metric before aggregating the result. Use canonical dimension and metric refs."`
 	ProjectID               string                  `json:"project_id,omitempty" jsonschema:"Explicit project override only. Omit when an active project is configured; never use a model name."`
 	Model                   string                  `json:"model,omitempty" jsonschema:"Canonical model ref is optional when metric refs identify one model."`
-	OutputMetrics           []string                `json:"output_metrics,omitempty" jsonschema:"At least one canonical metric ref is required."`
+	OutputMetrics           []string                `json:"output_metrics,omitempty" jsonschema:"Canonical output metric refs for column results. Use metric_rows for labeled rows."`
 	GroupBy                 []AgentGroupByParam     `json:"group_by,omitempty" jsonschema:"Visible dimension columns using refs and types returned by get_dimensions."`
 	Filters                 query.Predicate         `json:"filters,omitempty" jsonschema:"One tagged filter, and, or, or not predicate object."`
 	OrderBy                 []AgentOrderByParam     `json:"order_by,omitempty" jsonschema:"Sort keys in precedence order; use only selected output metrics or group_by dimensions."`
@@ -1408,6 +1412,14 @@ func (s *AgentSemanticService) buildCompileRequestContext(ctx context.Context, r
 	if err != nil {
 		return CompileRequest{}, err
 	}
+	if req.MetricRows != nil {
+		if len(req.OutputMetrics) > 0 {
+			return CompileRequest{}, &serrors.Error{Code: serrors.ErrInvalidQuery, Message: "select output_metrics or metric_rows"}
+		}
+		for _, row := range req.MetricRows {
+			req.OutputMetrics = append(req.OutputMetrics, row.Metric)
+		}
+	}
 	model, metricNames, err := resolveAgentCompileSelection(project, req)
 	if err != nil {
 		return CompileRequest{}, err
@@ -1445,6 +1457,21 @@ func (s *AgentSemanticService) buildCompileRequestContext(ctx context.Context, r
 			return CompileRequest{}, err
 		}
 		semanticQuery.TopN = &n
+	}
+	semanticQuery.IncludeTotal = req.IncludeTotal
+	if req.MetricRows != nil {
+		for _, row := range req.MetricRows {
+			row.Metric, err = normalizeAgentSemanticRef(project, model, row.Metric, "metric")
+			if err != nil {
+				return CompileRequest{}, err
+			}
+			row.AverageOver, err = normalizeAgentSemanticRef(project, model, row.AverageOver, "dimension")
+			if err != nil {
+				return CompileRequest{}, err
+			}
+			semanticQuery.MetricRows = append(semanticQuery.MetricRows, row)
+		}
+		metricNames = nil
 	}
 	for _, name := range metricNames {
 		semanticQuery.Metrics = append(semanticQuery.Metrics, query.MetricRef{Name: name})
@@ -1500,7 +1527,7 @@ func (s *AgentSemanticService) buildCompileRequestContext(ctx context.Context, r
 // normalization as compile_sql while intentionally supplying no dialect.
 func (s *AgentSemanticService) BuildQueryMetricsRequestContext(ctx context.Context, req AgentQueryMetricsRequest) (QueryMetricsRequest, error) {
 	compiled, err := s.buildCompileRequestContext(ctx, AgentCompileRequest{
-		MetricComparison: req.MetricComparison, TopN: req.TopN,
+		IncludeTotal: req.IncludeTotal, MetricRows: req.MetricRows, MetricComparison: req.MetricComparison, TopN: req.TopN,
 		ProjectID:               req.ProjectID,
 		Model:                   req.Model,
 		OutputMetrics:           req.OutputMetrics,

@@ -36,24 +36,25 @@ func (p *Planner) Plan(ctx context.Context, q *resolver.SemanticQuerySpec, selec
 // PlanPrepared resumes orchestration after application preflight has consumed
 // the one metric-evaluation plan. Bound relation policies enter before the
 // optimizer; no Principal or policy adapter crosses the planner boundary.
-func (p *Planner) PlanPrepared(ctx context.Context, q *resolver.SemanticQuerySpec, metricPlan *evaluation.MetricEvaluationPlan, inputs []*evaluation.MetricEvaluationPlan, selectedRenderer renderer.Renderer, scope string, policies map[string]*semanticplan.RelationPolicy) (*semanticplan.SemanticPlan, error) {
+func (p *Planner) PlanPrepared(ctx context.Context, q *resolver.SemanticQuerySpec, metricPlan *evaluation.MetricEvaluationPlan, inputs map[*resolver.SemanticQuerySpec]*evaluation.MetricEvaluationPlan, selectedRenderer renderer.Renderer, scope string, policies map[string]*semanticplan.RelationPolicy) (*semanticplan.SemanticPlan, error) {
 	return p.planWithInputs(ctx, q, metricPlan, inputs, true, selectedRenderer, scope, policies)
 }
 
-func (p *Planner) planWithInputs(ctx context.Context, q *resolver.SemanticQuerySpec, outer *evaluation.MetricEvaluationPlan, inputs []*evaluation.MetricEvaluationPlan, prepared bool, selected renderer.Renderer, scope string, policies map[string]*semanticplan.RelationPolicy) (*semanticplan.SemanticPlan, error) {
+func (p *Planner) planWithInputs(ctx context.Context, q *resolver.SemanticQuerySpec, outer *evaluation.MetricEvaluationPlan, inputs map[*resolver.SemanticQuerySpec]*evaluation.MetricEvaluationPlan, prepared bool, selected renderer.Renderer, scope string, policies map[string]*semanticplan.RelationPolicy) (*semanticplan.SemanticPlan, error) {
 	plan, err := p.planPrepared(ctx, q, outer, prepared, selected, scope, policies)
-	if err != nil || len(q.Inputs) == 0 {
+	if err != nil {
 		return plan, err
 	}
-	if prepared && len(inputs) != len(q.Inputs) {
-		return nil, serrors.Internal("missing query input evaluations", nil)
+	plan.ResultSet = q.ResultSet.Clone()
+	if plan.ResultSet == nil && len(q.Inputs) == 0 {
+		return plan, nil
 	}
-	for i, input := range q.Inputs {
-		var metricPlan *evaluation.MetricEvaluationPlan
-		if prepared {
-			metricPlan = inputs[i]
+	for _, input := range q.Inputs {
+		metricPlan, ok := inputs[input.Query]
+		if prepared && !ok {
+			return nil, serrors.Internal("missing query input evaluation", nil)
 		}
-		inner, err := p.planPrepared(ctx, input.Query, metricPlan, prepared, selected, scope, policies)
+		inner, err := p.planWithInputs(ctx, input.Query, metricPlan, inputs, prepared, selected, scope, policies)
 		if err != nil {
 			return nil, err
 		}

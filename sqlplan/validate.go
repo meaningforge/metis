@@ -148,6 +148,12 @@ func validateBlock(block *QueryBlock, position int, positions map[QueryBlockID]i
 			return fmt.Errorf("duplicate projection alias %q", projection.Alias)
 		}
 		projectionAliases[projection.Alias] = true
+		if projection.BoundLabel != "" {
+			if projection.Expr != nil {
+				return fmt.Errorf("projection has both a label and expression")
+			}
+			continue
+		}
 		if err := validateExpr(projection.Expr, aliases, rendererDialect); err != nil {
 			return fmt.Errorf("projection %q: %w", projection.Alias, err)
 		}
@@ -268,6 +274,14 @@ func validateBooleanPredicate(predicate BooleanPredicate, aliases map[string]boo
 
 func validateRelation(relation RelationRef, inputs map[string]QueryInput, aliases map[string]bool) error {
 	kinds := 0
+	if len(relation.UnionAll) > 0 {
+		kinds++
+		for _, arm := range relation.UnionAll {
+			if _, ok := inputs[arm.Alias]; !ok {
+				return fmt.Errorf("undeclared union input %q", arm.Alias)
+			}
+		}
+	}
 	if relation.Source != nil {
 		kinds++
 	}

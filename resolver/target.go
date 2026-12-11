@@ -22,11 +22,6 @@ func (r *Resolver) ResolveForRenderer(ctx context.Context, q query.SemanticQuery
 	if err != nil {
 		return nil, err
 	}
-	for _, input := range resolved.Inputs {
-		if _, err := r.selectForRenderer(input.Query, renderer); err != nil {
-			return nil, err
-		}
-	}
 	if err := validateResolvedQueryIntent(q, resolved); err != nil {
 		return nil, err
 	}
@@ -34,6 +29,11 @@ func (r *Resolver) ResolveForRenderer(ctx context.Context, q query.SemanticQuery
 }
 
 func (r *Resolver) selectForRenderer(resolved *SemanticQuerySpec, renderer renderer.Renderer) (*SemanticQuerySpec, error) {
+	for _, input := range resolved.Inputs {
+		if _, err := r.selectForRenderer(input.Query, renderer); err != nil {
+			return nil, err
+		}
+	}
 	if err := applyMetricTimeBindings(resolved); err != nil {
 		return nil, err
 	}

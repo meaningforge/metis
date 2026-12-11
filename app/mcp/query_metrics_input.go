@@ -15,6 +15,6 @@ func queryMetricsInputSchema() *jsonschema.Schema {
 		panic(fmt.Sprintf("build query_metrics MCP input schema: %v", err))
 	}
 	attachPredicateSchema(schema)
-	schema.Required = append(schema.Required, "output_metrics")
+	schema.OneOf = []*jsonschema.Schema{{Required: []string{"output_metrics"}}, {Required: []string{"metric_rows"}}}
 	return schema
 }

@@ -34,7 +34,7 @@ func cloneBlock(block QueryBlock) QueryBlock {
 		out.Limit = &limit
 	}
 	for i, projection := range block.Projections {
-		out.Projections[i] = Projection{Expr: cloneExpr(projection.Expr), Alias: projection.Alias}
+		out.Projections[i] = Projection{Expr: cloneExpr(projection.Expr), Alias: projection.Alias, BoundLabel: projection.BoundLabel}
 	}
 	for i, join := range block.Joins {
 		out.Joins[i] = Join{Relation: cloneRelation(join.Relation), On: cloneExpr(join.On), Kind: join.Kind}
@@ -77,7 +77,7 @@ func cloneBooleanPredicates(predicates []BooleanPredicate) []BooleanPredicate {
 }
 
 func cloneRelation(relation RelationRef) RelationRef {
-	out := RelationRef{Alias: relation.Alias}
+	out := RelationRef{Alias: relation.Alias, UnionAll: append([]InputRef(nil), relation.UnionAll...)}
 	if relation.Source != nil {
 		out.Source = &TableSource{Name: relation.Source.Name}
 	}

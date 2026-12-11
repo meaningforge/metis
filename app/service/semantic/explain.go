@@ -120,6 +120,9 @@ func buildQueryExplanation(plan *semanticplan.SemanticPlan) (*QueryExplanation, 
 		}
 	}
 	for _, input := range plan.Inputs {
+		if input.Kind == query.ResultBranch {
+			continue
+		}
 		rank := input.Query
 		if input.Kind == query.MetricThreshold {
 			for _, predicate := range plan.Predicates {
@@ -155,6 +158,29 @@ func buildQueryExplanation(plan *semanticplan.SemanticPlan) (*QueryExplanation, 
 		explanation.Steps = append(explanation.Steps, ExplanationStep{
 			Kind: ExplanationLimit, Subject: "query", Details: map[string]any{"limit": *plan.Limit},
 		})
+	}
+	if layout := plan.ResultSet; layout != nil {
+		if len(layout.Rows) == 0 {
+			explanation.Steps = append(explanation.Steps, ExplanationStep{Kind: ExplanationComposition, Subject: "grand_total", DependsOn: explanation.Metrics})
+		} else {
+			explanation.Metrics = nil
+			explanation.Dimensions = nil
+			for _, row := range layout.Rows {
+				step := ExplanationStep{Kind: ExplanationComposition, Subject: row.Label, DependsOn: []string{row.Metric}}
+				if row.AverageOver != "" {
+					step.Dimensions = []string{row.AverageOver}
+					step.Details = map[string]any{"reduction": "avg"}
+				}
+				explanation.Steps = append(explanation.Steps, step)
+				explanation.Metrics = append(explanation.Metrics, row.Metric)
+			}
+		}
+		for _, order := range layout.OrderBy {
+			explanation.Steps = append(explanation.Steps, ExplanationStep{Kind: ExplanationOrdering, Subject: order.Field, Details: map[string]any{"direction": order.Direction}})
+		}
+		if layout.Limit != nil {
+			explanation.Steps = append(explanation.Steps, ExplanationStep{Kind: ExplanationLimit, Subject: "query", Details: map[string]any{"limit": *layout.Limit}})
+		}
 	}
 	return explanation, nil
 }

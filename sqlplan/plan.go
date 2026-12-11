@@ -40,6 +40,7 @@ type QueryInput struct {
 }
 
 type RelationRef struct {
+	UnionAll       []InputRef
 	Source         *TableSource
 	Input          *InputRef
 	Alias          string
@@ -58,8 +59,9 @@ type TableSource struct{ Name string }
 type InputRef struct{ Alias string }
 
 type Projection struct {
-	Expr  Expr
-	Alias string
+	BoundLabel string
+	Expr       Expr
+	Alias      string
 }
 
 type JoinKind string

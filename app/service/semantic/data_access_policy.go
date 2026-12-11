@@ -113,9 +113,12 @@ func (s *CompileService) prepareQueryWork(ctx context.Context, queries []query.S
 			return nil, serrors.Internal("metric evaluation planning is invalid", nil)
 		}
 		item := policy.ResolvedWork{Query: resolved, Evaluation: metricPlan}
-		for _, input := range resolved.Inputs {
-			inner, err := evaluation.BuildMetricEvaluationPlan(input.Query)
-			item.InputEvaluations = append(item.InputEvaluations, inner)
+		if len(resolved.Inputs) > 0 {
+			item.InputEvaluations = make(map[*resolver.SemanticQuerySpec]*evaluation.MetricEvaluationPlan)
+		}
+		for _, child := range resolved.InputQueries() {
+			inner, err := evaluation.BuildMetricEvaluationPlan(child)
+			item.InputEvaluations[child] = inner
 			if err != nil {
 				return nil, err
 			}
