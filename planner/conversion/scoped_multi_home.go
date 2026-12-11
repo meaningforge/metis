@@ -9,23 +9,23 @@ import (
 	"github.com/meaningforge/metis/sqlplan"
 )
 
-// A ratio of scoped inputs divides completed aggregates at the output grain.
-func scopedRatio(node semanticplan.SemanticPlanNode) (string, string, bool) {
+// Scoped formulas operate on completed aggregates at the output grain.
+func scopedFormula(node semanticplan.SemanticPlanNode) (ossie.ScopedFormula, bool) {
 	switch node.(type) {
 	case semanticplan.JoinAggregatesNode, semanticplan.CrossJoinAggregatesNode, semanticplan.PostAggregateNode:
 		_, resolved, ok := semanticplan.NodeMetricExpression(node)
 		if ok && resolved.IsResolved() {
-			return ossie.ParseFloatingMetricRatio(resolved.Source)
+			return ossie.ParseScopedFormula(resolved.Source)
 		}
 	}
-	return "", "", false
+	return ossie.ScopedFormula{}, false
 }
 
 func needsScopedAlignment(nodes []semanticplan.SemanticPlanNode) bool {
 	var first string
 	align := false
 	for _, node := range nodes {
-		if _, _, ok := scopedRatio(node); ok {
+		if _, ok := scopedFormula(node); ok {
 			align = true
 			continue
 		}
@@ -52,7 +52,7 @@ func scopedHomeOutputSQLPlan(plan *semanticplan.SemanticPlan, dialect string) (*
 	var scans []string
 	nodesByScan := map[string][]semanticplan.SemanticPlanNode{}
 	for _, node := range plan.Nodes {
-		if _, _, ok := scopedRatio(node); ok {
+		if _, ok := scopedFormula(node); ok {
 			continue
 		}
 		source, ok := node.(semanticplan.SourceAggregateNode)
@@ -131,17 +131,23 @@ func scopedHomeOutputSQLPlan(plan *semanticplan.SemanticPlan, dialect string) (*
 		outputs[group.Name] = coalescedSQLPlanColumn(relations, group.Name)
 	}
 	for _, node := range plan.Nodes {
-		numerator, denominator, ok := scopedRatio(node)
+		formula, ok := scopedFormula(node)
 		if !ok {
 			continue
 		}
-		if outputs[numerator] == nil || outputs[denominator] == nil {
+		left, right := outputs[formula.Left], outputs[formula.Right]
+		if left == nil || right == nil {
 			return nil, scopedShapeError()
 		}
-		outputs[node.NodeBase().ID] = sqlplan.ParenthesizedExpr{Expr: sqlplan.BinaryExpr{
-			Left:     sqlplan.CastExpr{Expr: outputs[numerator], Type: sqlplan.CastDouble},
-			Operator: "/", Right: outputs[denominator],
-		}}
+		op := "+"
+		switch formula.Operation {
+		case ossie.ScopedRatio:
+			op = "/"
+			left = sqlplan.CastExpr{Expr: left, Type: sqlplan.CastDouble}
+		case ossie.ScopedSumWithZero:
+			right = zeroFilledSQLPlanExpr(right)
+		}
+		outputs[node.NodeBase().ID] = sqlplan.ParenthesizedExpr{Expr: sqlplan.BinaryExpr{Left: left, Operator: op, Right: right}}
 	}
 	// The same expression drives projection, sorting and filtering. In
 	// particular, a missing COUNT branch has value zero after alignment.

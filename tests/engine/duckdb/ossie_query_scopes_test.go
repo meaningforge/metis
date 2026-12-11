@@ -6,11 +6,13 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/meaningforge/metis/app/bootstrap"
 	service "github.com/meaningforge/metis/app/service/semantic"
 	"github.com/meaningforge/metis/compiler/artifact"
 	duckdbbackend "github.com/meaningforge/metis/execution/backend/duckdb"
@@ -56,8 +58,14 @@ func (e *recordingExecutor) Execute(ctx context.Context, q *artifact.CompiledQue
 	return e.Executor.Execute(ctx, q)
 }
 
-func TestOssieQueryMetricsScopes(t *testing.T) {
-	dir := ossieGitDir(t)
+type ossieQueryFixture struct {
+	runtime   *bootstrap.Runtime
+	capture   *recordingFactory
+	reference *sql.DB
+}
+
+func newOssieQueryFixture(t *testing.T, dir string) ossieQueryFixture {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "query_scopes.duckdb")
 	db, err := sql.Open("duckdb", path)
 	if err != nil {
@@ -73,7 +81,7 @@ func TestOssieQueryMetricsScopes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(func() { _ = db.Close() })
 	raw, err := os.ReadFile("testdata/scott_multihop.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -82,6 +90,80 @@ func TestOssieQueryMetricsScopes(t *testing.T) {
 	capture := &recordingFactory{Factory: binding.DriverFactory}
 	binding.DriverFactory = capture
 	rt := scopedRuntimeWithBackend(t, raw, path, binding)
+	return ossieQueryFixture{rt, capture, db}
+}
+
+// Compare the returned API rows directly to the upstream expansion. Every
+// multi-row case orders its groups, so this also checks order and multiplicity.
+func (f ossieQueryFixture) check(t *testing.T, q query.SemanticQuery, reference string, count int) (*service.QueryMetricsResult, string) {
+	t.Helper()
+	f.capture.statements = nil
+	result, err := f.runtime.QueryMetrics.QueryMetrics(context.Background(), service.QueryMetricsRequest{Query: q})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.capture.statements) != 1 || strings.Contains(f.capture.statements[0].SQL, ";") {
+		t.Fatalf("expected one SQL statement, got %v", f.capture.statements)
+	}
+	if len(result.Rows) != count {
+		t.Fatalf("got %d rows, want %d", len(result.Rows), count)
+	}
+	rows, err := f.reference.Query(reference)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := 0
+	for rows.Next() {
+		if i >= count || len(result.Rows[i]) != len(cols) {
+			t.Fatalf("unexpected upstream result shape at row %d", i)
+		}
+		values := make([]any, len(cols))
+		dest := make([]any, len(cols))
+		for j := range dest {
+			dest[j] = &values[j]
+		}
+		if err := rows.Scan(dest...); err != nil {
+			t.Fatal(err)
+		}
+		for j, want := range values {
+			got := result.Rows[i][j]
+			// QueryMetrics exposes exact decimals as text and integers as JSON numbers.
+			if (got == nil) != (want == nil) || fmt.Sprint(got) != fmt.Sprint(want) {
+				t.Fatalf("row %d column %s: got %v, upstream %v", i, cols[j], got, want)
+			}
+		}
+		i++
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if i != count {
+		t.Fatalf("upstream returned %d rows, want %d", i, count)
+	}
+	return result, f.capture.statements[0].SQL
+}
+
+func upstreamExpansion(t *testing.T, script string) string {
+	t.Helper()
+	_, section, ok := strings.Cut(script, "> {_|\n")
+	if !ok {
+		t.Fatal("missing upstream expansion")
+	}
+	reference, _, ok := strings.Cut(section, "\n|_} : string")
+	if !ok {
+		t.Fatal("unterminated upstream expansion")
+	}
+	return reference
+}
+
+func TestOssieQueryMetricsScopes(t *testing.T) {
+	dir := ossieGitDir(t)
+	fixture := newOssieQueryFixture(t, dir)
 	for _, tc := range []struct {
 		file, request, want string
 		rows                int
@@ -97,14 +179,8 @@ func TestOssieQueryMetricsScopes(t *testing.T) {
 				t.Fatal(err)
 			}
 			q.Project, q.Model = "sales", "scott_model"
-			capture.statements = nil
-			result, err := rt.QueryMetrics.QueryMetrics(context.Background(), service.QueryMetricsRequest{Query: q})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(capture.statements) != 1 || strings.Contains(capture.statements[0].SQL, ";") {
-				t.Fatalf("expected one SQL statement, got %v", capture.statements)
-			}
+			reference := upstreamExpansion(t, pinnedQueryBlob(t, dir, tc.file+".ost"))
+			result, _ := fixture.check(t, q, reference, tc.rows)
 			got, err := json.Marshal(result.Rows)
 			if err != nil {
 				t.Fatal(err)
@@ -112,16 +188,7 @@ func TestOssieQueryMetricsScopes(t *testing.T) {
 			if string(got) != tc.want {
 				t.Fatalf("rows=%s, want %s", got, tc.want)
 			}
-			script := pinnedQueryBlob(t, dir, tc.file+".ost")
-			_, section, ok := strings.Cut(script, "> {_|\n")
-			if !ok {
-				t.Fatal("missing upstream expansion")
-			}
-			reference, _, ok := strings.Cut(section, "\n|_} : string")
-			if !ok {
-				t.Fatal("unterminated upstream expansion")
-			}
-			compareResultBags(t, db, capture.statements[0], reference, tc.rows)
+
 		})
 	}
 }

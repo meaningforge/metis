@@ -343,6 +343,8 @@ func fieldSQLPlanExpr(dataset string, resolved expression.ResolvedExpression, gr
 	var result sqlplan.Expr
 	if simpleIdentifier.MatchString(resolved.Source) {
 		result = sqlplan.ColumnRef{Table: dataset, Name: resolved.Source}
+	} else if column, ok := ossie.YearColumn(resolved.Source); ok && dialect == sqlplan.ANSISQLExpressionDialect {
+		result = sqlplan.FunctionCallExpr{Name: "YEAR", Args: []sqlplan.Expr{sqlplan.ColumnRef{Table: dataset, Name: column}}}
 	} else {
 		if strings.TrimSpace(resolved.Source) == "" {
 			return nil, &serrors.Error{Code: serrors.ErrInternalInvariant, Message: "physical field expression is required", Details: map[string]any{"dataset": dataset}}
