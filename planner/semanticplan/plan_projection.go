@@ -105,6 +105,10 @@ func projectSemanticPlan(p *projector, plan *SemanticPlan) {
 			p.text("policy_scope", plan.PolicyScope)
 		}
 		for _, input := range plan.Inputs {
+			if input.Query == nil {
+				p.absent(string(input.Kind))
+				continue
+			}
 			p.node(string(input.Kind), func() { projectSemanticPlan(p, input.Query) })
 		}
 		projectModelRef(p, "model", plan.Model)
