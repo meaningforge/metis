@@ -274,6 +274,19 @@ func (s *DiscoveryService) authorizeSemanticQueryAssets(ctx context.Context, sem
 			return err
 		}
 	}
+	if c := semanticQuery.MetricComparison; c != nil {
+		if err := checkDimension(c.Field); err != nil {
+			return err
+		}
+		if c.PartitionBy != "" {
+			if err := checkDimension(c.PartitionBy); err != nil {
+				return err
+			}
+		}
+		if err := s.authorizeSemanticQueryAssets(ctx, c.ThresholdQuery(semanticQuery.Project, semanticQuery.Model), action); err != nil {
+			return err
+		}
+	}
 	if n := semanticQuery.TopN; n != nil {
 		if err := checkDimension(n.Dimension); err != nil {
 			return err
@@ -442,6 +455,23 @@ func (s *DiscoveryService) semanticQueryGovernanceWarnings(semanticQuery query.S
 	for _, dimension := range semanticQuery.Dimensions {
 		if err := appendDimension(dimension.Name); err != nil {
 			return nil, err
+		}
+	}
+	if c := semanticQuery.MetricComparison; c != nil {
+		if err := appendDimension(c.Field); err != nil {
+			return nil, err
+		}
+		inner, err := s.semanticQueryGovernanceWarnings(c.ThresholdQuery(semanticQuery.Project, semanticQuery.Model))
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range inner {
+			warnings[w.AssetRef] = w
+		}
+		if c.PartitionBy != "" {
+			if err := appendDimension(c.PartitionBy); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if n := semanticQuery.TopN; n != nil {

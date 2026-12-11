@@ -295,15 +295,16 @@ type AgentOrderByParam struct {
 // AgentCompileRequest keeps semantic intent compact. Dialect selects the
 // compile-only physical SQL output and never describes runtime placement.
 type AgentCompileRequest struct {
-	TopN                    *query.TopN         `json:"top_n,omitempty" jsonschema:"Keep members of a dimension ranked by a metric before aggregating the result. Use canonical dimension and metric refs."`
-	ProjectID               string              `json:"project_id,omitempty" jsonschema:"Explicit project override only. Omit when an active project is configured; never use a model name."`
-	Dialect                 sql.SQLDialect      `json:"dialect" jsonschema:"Required compile-only SQL dialect. MCP exposes the supported values as an enum."`
-	Model                   string              `json:"model,omitempty" jsonschema:"Canonical model ref for metric-free queries; otherwise inferred from semantic refs."`
-	OutputMetrics           []string            `json:"output_metrics,omitempty" jsonschema:"Canonical metric refs that must be visible result columns. Do not include metrics used only by filters."`
-	GroupBy                 []AgentGroupByParam `json:"group_by,omitempty" jsonschema:"Visible dimension columns using refs and types returned by get_dimensions."`
-	Filters                 query.Predicate     `json:"filters,omitempty" jsonschema:"One tagged filter, and, or, or not predicate object."`
-	OrderBy                 []AgentOrderByParam `json:"order_by,omitempty" jsonschema:"Sort keys in precedence order; use only selected output metrics or group_by dimensions."`
-	Limit                   *int                `json:"limit,omitempty" jsonschema:"Maximum result rows."`
+	MetricComparison        *query.MetricComparison `json:"metric_comparison,omitempty" jsonschema:"Compare a row dimension to a metric globally or within a partition dimension."`
+	TopN                    *query.TopN             `json:"top_n,omitempty" jsonschema:"Keep members of a dimension ranked by a metric before aggregating the result. Use canonical dimension and metric refs."`
+	ProjectID               string                  `json:"project_id,omitempty" jsonschema:"Explicit project override only. Omit when an active project is configured; never use a model name."`
+	Dialect                 sql.SQLDialect          `json:"dialect" jsonschema:"Required compile-only SQL dialect. MCP exposes the supported values as an enum."`
+	Model                   string                  `json:"model,omitempty" jsonschema:"Canonical model ref for metric-free queries; otherwise inferred from semantic refs."`
+	OutputMetrics           []string                `json:"output_metrics,omitempty" jsonschema:"Canonical metric refs that must be visible result columns. Do not include metrics used only by filters."`
+	GroupBy                 []AgentGroupByParam     `json:"group_by,omitempty" jsonschema:"Visible dimension columns using refs and types returned by get_dimensions."`
+	Filters                 query.Predicate         `json:"filters,omitempty" jsonschema:"One tagged filter, and, or, or not predicate object."`
+	OrderBy                 []AgentOrderByParam     `json:"order_by,omitempty" jsonschema:"Sort keys in precedence order; use only selected output metrics or group_by dimensions."`
+	Limit                   *int                    `json:"limit,omitempty" jsonschema:"Maximum result rows."`
 	projectContextInherited bool
 }
 
@@ -311,14 +312,15 @@ type AgentCompileRequest struct {
 // has no dialect or physical placement fields because a project's configured
 // DataSource type selects the Backend and its Renderer.
 type AgentQueryMetricsRequest struct {
-	TopN                    *query.TopN         `json:"top_n,omitempty" jsonschema:"Keep members of a dimension ranked by a metric before aggregating the result. Use canonical dimension and metric refs."`
-	ProjectID               string              `json:"project_id,omitempty" jsonschema:"Explicit project override only. Omit when an active project is configured; never use a model name."`
-	Model                   string              `json:"model,omitempty" jsonschema:"Canonical model ref is optional when metric refs identify one model."`
-	OutputMetrics           []string            `json:"output_metrics,omitempty" jsonschema:"At least one canonical metric ref is required."`
-	GroupBy                 []AgentGroupByParam `json:"group_by,omitempty" jsonschema:"Visible dimension columns using refs and types returned by get_dimensions."`
-	Filters                 query.Predicate     `json:"filters,omitempty" jsonschema:"One tagged filter, and, or, or not predicate object."`
-	OrderBy                 []AgentOrderByParam `json:"order_by,omitempty" jsonschema:"Sort keys in precedence order; use only selected output metrics or group_by dimensions."`
-	Limit                   *int                `json:"limit,omitempty" jsonschema:"Maximum result rows, tightened by deployment policy."`
+	MetricComparison        *query.MetricComparison `json:"metric_comparison,omitempty" jsonschema:"Compare a row dimension to a metric globally or within a partition dimension."`
+	TopN                    *query.TopN             `json:"top_n,omitempty" jsonschema:"Keep members of a dimension ranked by a metric before aggregating the result. Use canonical dimension and metric refs."`
+	ProjectID               string                  `json:"project_id,omitempty" jsonschema:"Explicit project override only. Omit when an active project is configured; never use a model name."`
+	Model                   string                  `json:"model,omitempty" jsonschema:"Canonical model ref is optional when metric refs identify one model."`
+	OutputMetrics           []string                `json:"output_metrics,omitempty" jsonschema:"At least one canonical metric ref is required."`
+	GroupBy                 []AgentGroupByParam     `json:"group_by,omitempty" jsonschema:"Visible dimension columns using refs and types returned by get_dimensions."`
+	Filters                 query.Predicate         `json:"filters,omitempty" jsonschema:"One tagged filter, and, or, or not predicate object."`
+	OrderBy                 []AgentOrderByParam     `json:"order_by,omitempty" jsonschema:"Sort keys in precedence order; use only selected output metrics or group_by dimensions."`
+	Limit                   *int                    `json:"limit,omitempty" jsonschema:"Maximum result rows, tightened by deployment policy."`
 	projectContextInherited bool
 }
 
@@ -1416,6 +1418,22 @@ func (s *AgentSemanticService) buildCompileRequestContext(ctx context.Context, r
 		Limit:   req.Limit,
 		Filters: req.Filters,
 	}
+	if req.MetricComparison != nil {
+		c := *req.MetricComparison
+		c.Field, err = normalizeAgentSemanticRef(project, model, c.Field, "dimension")
+		if err != nil {
+			return CompileRequest{}, err
+		}
+		c.Metric, err = normalizeAgentSemanticRef(project, model, c.Metric, "metric")
+		if err != nil {
+			return CompileRequest{}, err
+		}
+		c.PartitionBy, err = normalizeAgentSemanticRef(project, model, c.PartitionBy, "dimension")
+		if err != nil {
+			return CompileRequest{}, err
+		}
+		semanticQuery.MetricComparison = &c
+	}
 	if req.TopN != nil {
 		n := *req.TopN
 		n.Dimension, err = normalizeAgentSemanticRef(project, model, n.Dimension, "dimension")
@@ -1482,7 +1500,7 @@ func (s *AgentSemanticService) buildCompileRequestContext(ctx context.Context, r
 // normalization as compile_sql while intentionally supplying no dialect.
 func (s *AgentSemanticService) BuildQueryMetricsRequestContext(ctx context.Context, req AgentQueryMetricsRequest) (QueryMetricsRequest, error) {
 	compiled, err := s.buildCompileRequestContext(ctx, AgentCompileRequest{
-		TopN:                    req.TopN,
+		MetricComparison: req.MetricComparison, TopN: req.TopN,
 		ProjectID:               req.ProjectID,
 		Model:                   req.Model,
 		OutputMetrics:           req.OutputMetrics,

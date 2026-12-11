@@ -2,6 +2,7 @@ package planner
 
 import (
 	"context"
+	"github.com/meaningforge/metis/query"
 
 	"github.com/meaningforge/metis/planner/builder"
 	"github.com/meaningforge/metis/planner/evaluation"
@@ -29,24 +30,34 @@ func New(optimizers ...*optimizer.Optimizer) *Planner {
 // Plan constructs a SemanticPlan through builder and applies the selected
 // optimizer. SemanticPlan itself is owned and exposed by semanticplan.
 func (p *Planner) Plan(ctx context.Context, q *resolver.SemanticQuerySpec, selectedRenderer renderer.Renderer) (result *semanticplan.SemanticPlan, err error) {
-	return p.planWithRanking(ctx, q, nil, nil, false, selectedRenderer, "", nil)
+	return p.planWithInputs(ctx, q, nil, nil, false, selectedRenderer, "", nil)
 }
 
 // PlanPrepared resumes orchestration after application preflight has consumed
 // the one metric-evaluation plan. Bound relation policies enter before the
 // optimizer; no Principal or policy adapter crosses the planner boundary.
-func (p *Planner) PlanPrepared(ctx context.Context, q *resolver.SemanticQuerySpec, metricPlan, rankedMetricPlan *evaluation.MetricEvaluationPlan, selectedRenderer renderer.Renderer, scope string, policies map[string]*semanticplan.RelationPolicy) (*semanticplan.SemanticPlan, error) {
-	return p.planWithRanking(ctx, q, metricPlan, rankedMetricPlan, true, selectedRenderer, scope, policies)
+func (p *Planner) PlanPrepared(ctx context.Context, q *resolver.SemanticQuerySpec, metricPlan *evaluation.MetricEvaluationPlan, inputs []*evaluation.MetricEvaluationPlan, selectedRenderer renderer.Renderer, scope string, policies map[string]*semanticplan.RelationPolicy) (*semanticplan.SemanticPlan, error) {
+	return p.planWithInputs(ctx, q, metricPlan, inputs, true, selectedRenderer, scope, policies)
 }
 
-func (p *Planner) planWithRanking(ctx context.Context, q *resolver.SemanticQuerySpec, outer, ranked *evaluation.MetricEvaluationPlan, prepared bool, selected renderer.Renderer, scope string, policies map[string]*semanticplan.RelationPolicy) (*semanticplan.SemanticPlan, error) {
+func (p *Planner) planWithInputs(ctx context.Context, q *resolver.SemanticQuerySpec, outer *evaluation.MetricEvaluationPlan, inputs []*evaluation.MetricEvaluationPlan, prepared bool, selected renderer.Renderer, scope string, policies map[string]*semanticplan.RelationPolicy) (*semanticplan.SemanticPlan, error) {
 	plan, err := p.planPrepared(ctx, q, outer, prepared, selected, scope, policies)
-	if err != nil || q.RankedSet == nil {
+	if err != nil || len(q.Inputs) == 0 {
 		return plan, err
 	}
-	plan.RankedSet, err = p.planPrepared(ctx, q.RankedSet, ranked, prepared, selected, scope, policies)
-	if err != nil {
-		return nil, err
+	if prepared && len(inputs) != len(q.Inputs) {
+		return nil, serrors.Internal("missing query input evaluations", nil)
+	}
+	for i, input := range q.Inputs {
+		var metricPlan *evaluation.MetricEvaluationPlan
+		if prepared {
+			metricPlan = inputs[i]
+		}
+		inner, err := p.planPrepared(ctx, input.Query, metricPlan, prepared, selected, scope, policies)
+		if err != nil {
+			return nil, err
+		}
+		plan.Inputs = append(plan.Inputs, query.Input[*semanticplan.SemanticPlan]{Kind: input.Kind, Query: inner})
 	}
 	if err := semanticplan.ValidateSemanticPlan(plan); err != nil {
 		return nil, err

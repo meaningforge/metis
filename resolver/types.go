@@ -86,7 +86,7 @@ type ResolvedOrderBy struct {
 // resolution. It contains request-specific evidence, never global topology,
 // runtime placement, logical plan shape, or rendered SQL.
 type SemanticQuerySpec struct {
-	RankedSet   *SemanticQuerySpec
+	Inputs      []query.Input[*SemanticQuerySpec]
 	Project     string
 	Model       *manifest.ModelIndex
 	RootDataset string

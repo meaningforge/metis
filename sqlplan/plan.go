@@ -19,7 +19,7 @@ type QueryBlock struct {
 	Joins                 []Join
 	Predicates            []Predicate
 	BooleanPredicates     []BooleanPredicate
-	Membership            []SetMembership
+	SubqueryPredicates    []SubqueryPredicate
 	RelationshipExistence []RelationshipExistencePredicate
 	GroupBy               []Expr
 	OrderBy               []Order
@@ -82,11 +82,14 @@ type Predicate struct {
 	Values   []any
 }
 
-// SetMembership tests a row expression against a projected column of a query input.
-type SetMembership struct {
-	Left   Expr
-	Input  string
-	Column string
+// SubqueryPredicate tests a row expression against a projected column of a query input.
+type SubqueryPredicate struct {
+	Operator query.FilterOperator
+	OuterKey Expr
+	InnerKey string
+	Left     Expr
+	Input    string
+	Column   string
 }
 
 type BooleanPredicate struct {

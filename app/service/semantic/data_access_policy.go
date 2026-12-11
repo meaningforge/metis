@@ -113,8 +113,9 @@ func (s *CompileService) prepareQueryWork(ctx context.Context, queries []query.S
 			return nil, serrors.Internal("metric evaluation planning is invalid", nil)
 		}
 		item := policy.ResolvedWork{Query: resolved, Evaluation: metricPlan}
-		if resolved.RankedSet != nil {
-			item.RankedEvaluation, err = evaluation.BuildMetricEvaluationPlan(resolved.RankedSet)
+		for _, input := range resolved.Inputs {
+			inner, err := evaluation.BuildMetricEvaluationPlan(input.Query)
+			item.InputEvaluations = append(item.InputEvaluations, inner)
 			if err != nil {
 				return nil, err
 			}
@@ -131,7 +132,7 @@ func (s *CompileService) planQueryWork(ctx context.Context, work []policy.Resolv
 	}
 	plans := make([]*semanticplan.SemanticPlan, 0, len(work))
 	for _, item := range work {
-		plan, err := s.planner.PlanPrepared(ctx, item.Query, item.Evaluation, item.RankedEvaluation, selected, prepared.scope, prepared.models[item.Query.Model.Model.Name])
+		plan, err := s.planner.PlanPrepared(ctx, item.Query, item.Evaluation, item.InputEvaluations, selected, prepared.scope, prepared.models[item.Query.Model.Model.Name])
 		if err != nil {
 			if prepared.scope != "" {
 				return nil, dataPolicyError(err)

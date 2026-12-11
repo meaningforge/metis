@@ -151,9 +151,6 @@ func composeScopedQueries(t *testing.T, compiler *service.CompileService, name s
 	if name == "A9" {
 		inner.Metrics = request.Metrics
 	}
-	if name == "A14" {
-		inner.Dimensions = []query.DimensionRef{{Name: "emp.deptno"}}
-	}
 	sub, err := compiler.Compile(context.Background(), service.CompileRequest{Query: inner, Dialect: "DUCKDB"})
 	if err != nil {
 		t.Fatal(err)
@@ -164,12 +161,7 @@ func composeScopedQueries(t *testing.T, compiler *service.CompileService, name s
 		rendered.SQL += " UNION ALL SELECT NULL, t.* FROM (" + subSQL + ") t"
 	case "A12":
 		rendered.SQL = "SELECT 'avg payroll per dept', AVG(CAST(d.payroll AS DOUBLE)) FROM (" + rendered.SQL + ") d(deptno,payroll) UNION ALL SELECT 'avg salary per emp', t.* FROM (" + subSQL + ") t"
-	default:
-		threshold := subSQL
-		if name == "A14" {
-			threshold = "SELECT t.mean_pay FROM (" + subSQL + ") t(deptno, mean_pay) WHERE t.deptno=e.deptno"
-		}
-		rendered.SQL = "SELECT e.deptno, SUM(e.headcount) FROM (" + rendered.SQL + ") e(deptno,pay,headcount) WHERE e.pay > (" + threshold + ") GROUP BY e.deptno"
+
 	}
 	rendered.Parameters = append(rendered.Parameters, sub.SqlRenderResult.Parameters...)
 	return rendered

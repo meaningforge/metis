@@ -61,7 +61,7 @@ func lowerDeterministicOrderedValueBlock(block sqlplan.QueryBlock) ([]sqlplan.Qu
 	if len(block.Joins) != 0 {
 		return nil, sqlplan.QueryBlock{}, fmt.Errorf("deterministic ordered-value lowering does not support pre-existing joins")
 	}
-	if len(block.Predicates) != 0 || len(block.Membership) != 0 {
+	if len(block.Predicates) != 0 || len(block.SubqueryPredicates) != 0 {
 		return nil, sqlplan.QueryBlock{}, fmt.Errorf("deterministic ordered-value lowering does not support block-local predicates")
 	}
 	if len(block.RelationshipExistence) != 0 {

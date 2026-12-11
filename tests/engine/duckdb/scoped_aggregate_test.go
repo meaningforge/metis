@@ -200,6 +200,10 @@ func TestScopedAggregateOneToMany(t *testing.T) {
 
 func scopedRuntime(t *testing.T, raw []byte, dbPath string) *bootstrap.Runtime {
 	t.Helper()
+	return scopedRuntimeWithBackend(t, raw, dbPath, duckdbbackend.New())
+}
+func scopedRuntimeWithBackend(t *testing.T, raw []byte, dbPath string, binding backend.Backend) *bootstrap.Runtime {
+	t.Helper()
 	root := t.TempDir()
 	model, err := compatibility.MigrateSimple(raw)
 	if err != nil {
@@ -209,7 +213,7 @@ func scopedRuntime(t *testing.T, raw []byte, dbPath string) *bootstrap.Runtime {
 	writeRuntimeFile(t, filepath.Join(root, "project.yaml"), []byte("semantic_sources:\n  model:\n    path: ./model.json\n"))
 	writeRuntimeFile(t, filepath.Join(root, "datasources.yaml"), []byte(fmt.Sprintf("warehouse:\n  type: duckdb\n  config:\n    path: %q\n  policy:\n    query_timeout: 30s\n    max_rows: 1000\n    max_bytes: 8388608\n    max_concurrency: 1\n", dbPath)))
 	writeRuntimeFile(t, filepath.Join(root, "metis.yaml"), []byte("version: 1\nprojects:\n  sales:\n    path: ./project.yaml\n    data_source: warehouse\ndata_sources:\n  path: ./datasources.yaml\n"))
-	backends, err := backend.NewBackendRegistry(duckdbbackend.New())
+	backends, err := backend.NewBackendRegistry(binding)
 	if err != nil {
 		t.Fatal(err)
 	}

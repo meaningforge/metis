@@ -131,13 +131,40 @@ func resolveModelQuery(q query.SemanticQuery, model *manifest.ModelIndex) (*Sema
 		if err != nil {
 			return nil, err
 		}
-		out.RankedSet, err = resolveModelQuery(n.RankingQuery(q.Project, q.Model), model)
+		inner, err := resolveModelQuery(n.RankingQuery(q.Project, q.Model), model)
 		if err != nil {
 			return nil, err
 		}
 
+		out.Inputs = append(out.Inputs, query.Input[*SemanticQuerySpec]{Kind: query.RankedMembers, Query: inner})
 		out.Filters = append(out.Filters, ResolvedFilter{Filter: query.Leaf(n.Dimension, query.FilterInRankedSet, nil), Kind: FilterTargetField, Dataset: key.Dataset, Field: key.Field})
 		neededDatasets[key.Dataset] = struct{}{}
+	}
+	if c := q.MetricComparison; c != nil {
+		if _, ok := c.Operator.ComparisonSQL(); !ok {
+			return nil, invalidQuery("metric comparison requires a comparison operator", nil)
+		}
+		inner, err := resolveModelQuery(c.ThresholdQuery(q.Project, q.Model), model)
+		if err != nil {
+			return nil, err
+		}
+		h, err := model.Dimension(c.Field)
+		if err != nil {
+			return nil, err
+		}
+		metricType := inner.Metrics[0].Metric.Datatype
+		if !filterOperatorSupportsDatatype(c.Operator, h.Field.Datatype) || metricType == "" || metricType == ossie.DataTypeOpaque ||
+			(metricType != h.Field.Datatype && !(ossie.MetricDatatypeSupportsZero(metricType) && ossie.MetricDatatypeSupportsZero(h.Field.Datatype))) {
+			return nil, invalidQuery("metric comparison requires comparable declared field and metric types", nil)
+		}
+		out.Inputs = append(out.Inputs, query.Input[*SemanticQuerySpec]{Kind: query.MetricThreshold, Query: inner})
+		out.Filters = append(out.Filters, ResolvedFilter{Filter: query.Leaf(c.Field, query.FilterThreshold, string(c.Operator)), Kind: FilterTargetField, Dataset: h.Dataset, Field: h.Field})
+		neededDatasets[h.Dataset] = struct{}{}
+		if c.PartitionBy != "" {
+			key := inner.Dimensions[0]
+			out.Filters = append(out.Filters, ResolvedFilter{Filter: query.Leaf(c.PartitionBy, query.FilterPartition, nil), Kind: FilterTargetField, Dataset: key.Dataset, Field: key.Field})
+			neededDatasets[key.Dataset] = struct{}{}
+		}
 	}
 	hasMetricFilter := false
 	var existenceFilters []query.Filter

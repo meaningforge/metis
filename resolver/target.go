@@ -22,8 +22,8 @@ func (r *Resolver) ResolveForRenderer(ctx context.Context, q query.SemanticQuery
 	if err != nil {
 		return nil, err
 	}
-	if resolved.RankedSet != nil {
-		if _, err := r.selectForRenderer(resolved.RankedSet, renderer); err != nil {
+	for _, input := range resolved.Inputs {
+		if _, err := r.selectForRenderer(input.Query, renderer); err != nil {
 			return nil, err
 		}
 	}
