@@ -91,7 +91,7 @@ func TestQueryMetricsMCPInputSchemaContainsOnlySemanticIntent(t *testing.T) {
 		t.Fatalf("query_metrics schema exposes data_source: %s", encoded)
 	}
 	alternatives := queryMetricsInputSchema().OneOf
-	if len(alternatives) != 2 || !containsString(alternatives[0].Required, "output_metrics") || !containsString(alternatives[1].Required, "metric_rows") {
+	if len(alternatives) != 3 || !containsString(alternatives[0].Required, "output_metrics") || !containsString(alternatives[1].Required, "metric_rows") || !containsString(alternatives[2].Required, "group_by") {
 		t.Fatalf("missing metric selection alternatives: %v", alternatives)
 	}
 }

@@ -257,17 +257,27 @@ func resolveModelQuery(q query.SemanticQuery, model *manifest.ModelIndex) (*Sema
 		}
 	}
 	if len(evaluationNames) == 0 {
-		root := out.Dimensions[0].Dataset
-		out.RootDataset = root
-		if err := resolveRelationshipExistence(model, out, existenceFilters, root); err != nil {
-			return nil, err
-		}
 		required := make([]string, 0, len(neededDatasets))
 		for ds := range neededDatasets {
 			required = append(required, ds)
 		}
-		pathPlan, err := model.ResolveDatasetPaths(root, required)
+		var pathPlan *manifest.DatasetPathPlan
+		var err error
+		if ossie.HasMetricScopes(model.Model) {
+			dimensions := make([]string, 0, len(out.Dimensions))
+			for _, dimension := range out.Dimensions {
+				dimensions = append(dimensions, dimension.Dataset)
+			}
+			pathPlan, err = model.ResolveDimensionAnchor(dimensions, required)
+			out.PreserveDimensionRows = true
+		} else {
+			pathPlan, err = model.ResolveDatasetPaths(out.Dimensions[0].Dataset, required)
+		}
 		if err != nil {
+			return nil, err
+		}
+		out.RootDataset = pathPlan.Root
+		if err := resolveRelationshipExistence(model, out, existenceFilters, pathPlan.Root); err != nil {
 			return nil, err
 		}
 		out.Relationships = append(out.Relationships, pathPlan.Relationships...)

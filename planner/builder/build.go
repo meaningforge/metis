@@ -229,6 +229,7 @@ func Build(ctx context.Context, q *resolver.SemanticQuerySpec, evaluationPlan *e
 				return nil, err
 			}
 		}
+		joins[i].PreserveUnmatched = q.PreserveDimensionRows
 		joins[i].FromSource = from.Source
 		joins[i].ToSource = to.Source
 	}

@@ -181,6 +181,13 @@ across forward, unique dimension lookups. Their dimension values
 are NULL, including when a non-NULL foreign key has no match. A row-access
 restriction on the target still requires a permitted target row.
 
+Retail A07 and A12 exercise queries with grouped dimensions and no metrics.
+In a migrated scoped model, Core picks the projected dimension dataset that
+can reach all other projected dimension datasets along forward relationship
+paths. Filters do not choose the anchor. A12 begins at orders, looks up the
+customer region with a left join, filters by order amount, and groups the
+surviving order and region pairs.
+
 Retail A08 evaluates revenue and customer count on separate home tables.
 A model-level floating ratio can use a qualified SUM and COUNT(DISTINCT)
 over a single-column primary key when equivalent unfiltered local measures
@@ -194,7 +201,7 @@ Ossie tests and run the stores cases:
 
 ```sh
 git --git-dir="$OSSIE_GIT_DIR" fetch https://github.com/apache/ossie.git f13900ad3edd6f141eb9030dabd16609236c74db
-CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run '^TestOssieWide(TableStores|RetailRatioAndEmptyInput)$' -count=1
+CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run '^TestOssieWide(TableStores|Retail(RatioAndEmptyInput|Dimensions))$' -count=1
 ```
 
 Upstream marks A16, A19, A20 and A21 with `skip` in its runner. The Métis
