@@ -50,6 +50,8 @@ func TestOssieMultihopReference(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := scopedRuntime(t, raw, path)
+	reportAndManager := []query.MetricRef{{Name: "reports"}, {Name: "report_salary"}, {Name: "employees"}, {Name: "salary"}}
+	employeeAndPet := []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "pets"}, {Name: "pet_age"}}
 	for _, tc := range []struct {
 		name, file string
 		metrics    []query.MetricRef
@@ -63,11 +65,17 @@ func TestOssieMultihopReference(t *testing.T) {
 		{"B4", "b04_one_side_counted_once.ost", []query.MetricRef{{Name: "departments"}, {Name: "employees"}}, "emp.job", nil, 5},
 		{"B18", "b18_filter_restricts_one_side_measure.ost", []query.MetricRef{{Name: "departments"}, {Name: "employees"}}, "emp.job", query.Predicate{query.Leaf("emp.sal", query.FilterGT, "1000")}, 5},
 		{"B5", "b05_manager_counted_once.ost", []query.MetricRef{{Name: "reports"}, {Name: "employees"}, {Name: "salary"}}, "report.job", matchedRows("report.empno", "emp.empno"), 4},
-		{"B5a", "b05_manager_counted_once.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "pets"}, {Name: "pet_age"}}, "pet.species", matchedRows("emp.empno", "pet.pname"), 3},
+		{"B5a", "b05_manager_counted_once.ost", employeeAndPet, "pet.species", matchedRows("emp.empno", "pet.pname"), 3},
 		{"B8", "b08_many_to_many_chasm_trap.ost", []query.MetricRef{{Name: "salary"}, {Name: "colleagues"}}, "emp.deptno", matchedRows("emp.empno", "colleague.empno"), 3},
 		{"B8a", "b08_many_to_many_chasm_trap.ost", []query.MetricRef{{Name: "reports"}, {Name: "report_salary"}, {Name: "pets"}, {Name: "pet_age"}}, "pet.species", matchedRows("report.empno", "pet.pname"), 2},
-		{"B9", "b09_inner_join_matched_rows.ost", []query.MetricRef{{Name: "reports"}, {Name: "report_salary"}, {Name: "employees"}, {Name: "salary"}}, "", matchedRows("report.empno", "emp.empno"), 1},
-		{"B9a", "b09_inner_join_matched_rows.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "pets"}, {Name: "pet_age"}}, "", matchedRows("emp.empno", "pet.pname"), 1},
+		{"B9", "b09_inner_join_matched_rows.ost", reportAndManager, "", matchedRows("report.empno", "emp.empno"), 1},
+		{"B9a", "b09_inner_join_matched_rows.ost", employeeAndPet, "", matchedRows("emp.empno", "pet.pname"), 1},
+		{"B10", "b10_left_join_null_padding.ost", reportAndManager, "", query.Predicate{query.Leaf("report.empno", query.FilterIsNotNull, nil)}, 1},
+		{"B10a", "b10_left_join_null_padding.ost", employeeAndPet, "", query.Predicate{query.Leaf("emp.empno", query.FilterIsNotNull, nil)}, 1},
+		{"B11", "b11_right_join_keeps_non_managers.ost", reportAndManager, "", query.Predicate{query.Leaf("emp.empno", query.FilterIsNotNull, nil)}, 1},
+		{"B11a", "b11_right_join_keeps_non_managers.ost", employeeAndPet, "", query.Predicate{query.Leaf("pet.pname", query.FilterIsNotNull, nil)}, 1},
+		{"B12", "b12_full_join_each_row_once.ost", reportAndManager, "", nil, 1},
+		{"B12a", "b12_full_join_each_row_once.ost", employeeAndPet, "", nil, 1},
 		{"B7", "b07_three_way_join_fan_out.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "departments"}}, "grade", nil, 5},
 		// B08b starts at bonus. Only bonus recipients belong to its population.
 		{"B8b", "b08_many_to_many_chasm_trap.ost", []query.MetricRef{{Name: "salary"}, {Name: "bonuses"}, {Name: "bonus_amount"}, {Name: "pets"}}, "ename", query.Predicate{query.Leaf("bonus.job", query.FilterIsNotNull, nil)}, 2},
@@ -116,6 +124,56 @@ func TestOssieMultihopReference(t *testing.T) {
 // every home scan gives the matched-pair population of an inner join.
 func matchedRows(leftKey, rightKey string) query.Predicate {
 	return query.Predicate{query.Leaf(leftKey, query.FilterIsNotNull, nil), query.Leaf(rightKey, query.FilterIsNotNull, nil)}
+}
+
+func TestScopedOuterJoinTotalsWithoutMatches(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "unmatched.duckdb")
+	conn, err := native.NewConnector(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := sql.OpenDB(conn)
+	_, err = db.Exec(`
+		CREATE SCHEMA scott;
+		CREATE TABLE scott.emp(empno INT PRIMARY KEY);
+		INSERT INTO scott.emp VALUES (1);
+		CREATE TABLE scott.pet(pname VARCHAR PRIMARY KEY, empno INT, age INT);
+		INSERT INTO scott.pet VALUES ('Rex',99,0), ('Milo',NULL,NULL);`)
+	if err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("testdata/scott_multihop.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := scopedRuntime(t, raw, path)
+	zero, one, two := json.Number("0"), json.Number("1"), json.Number("2")
+	for _, tc := range []struct {
+		name    string
+		filters query.Predicate
+		row     []any
+	}{
+		{"matched", matchedRows("emp.empno", "pet.pname"), []any{zero, zero, nil}},
+		{"preserve_employees", query.Predicate{query.Leaf("emp.empno", query.FilterIsNotNull, nil)}, []any{one, zero, nil}},
+		{"preserve_pets", query.Predicate{query.Leaf("pet.pname", query.FilterIsNotNull, nil)}, []any{zero, two, zero}},
+		{"preserve_both", nil, []any{one, two, zero}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := query.SemanticQuery{Project: "sales", Model: "scott_model", Filters: tc.filters,
+				Metrics: []query.MetricRef{{Name: "employees"}, {Name: "pets"}, {Name: "pet_age"}}}
+			got, err := rt.QueryMetrics.QueryMetrics(context.Background(), service.QueryMetricsRequest{Query: q})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got.Rows, [][]any{tc.row}) {
+				t.Fatalf("rows = %#v, want one row %#v", got.Rows, tc.row)
+			}
+		})
+	}
 }
 
 func TestScopedAggregateEmployeeRoles(t *testing.T) {
