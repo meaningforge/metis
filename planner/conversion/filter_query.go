@@ -17,6 +17,12 @@ func importBlocks(outer, inner *sqlplan.Plan, name string) sqlplan.QueryBlockID 
 	for slices.ContainsFunc(outer.Blocks, func(b sqlplan.QueryBlock) bool { return strings.HasPrefix(string(b.ID), string(prefix)) }) {
 		prefix += sqlplan.QueryBlockID(name + "/")
 	}
+	root := namespaceBlocks(inner, prefix)
+	outer.Blocks = append(inner.Blocks, outer.Blocks...)
+	return root
+}
+
+func namespaceBlocks(inner *sqlplan.Plan, prefix sqlplan.QueryBlockID) sqlplan.QueryBlockID {
 	for i := range inner.Blocks {
 		block := &inner.Blocks[i]
 		block.ID = prefix + block.ID
@@ -24,7 +30,6 @@ func importBlocks(outer, inner *sqlplan.Plan, name string) sqlplan.QueryBlockID 
 			block.Inputs[j].Block = prefix + block.Inputs[j].Block
 		}
 	}
-	outer.Blocks = append(inner.Blocks, outer.Blocks...)
 	return prefix + inner.Root
 }
 

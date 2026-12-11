@@ -86,6 +86,8 @@ func TestOssieQueryMetricsScopes(t *testing.T) {
 		file, request, want string
 		rows                int
 	}{
+		{"a09_rollup_not_average_of_averages", `{"metrics":[{"name":"employees"},{"name":"average_salary"}],"dimensions":[{"name":"emp.deptno"}],"include_total":true,"order_by":[{"field":"emp.deptno","direction":"asc"}]}`, `[[10,3,2916.6666666666665],[20,5,2175],[30,6,1566.6666666666667],[null,14,2073.214285714286]]`, 4},
+		{"a12_aggregate_over_agg_values", `{"metric_rows":[{"label":"avg payroll per dept","metric":"salary","average_over":"emp.deptno"},{"label":"avg salary per emp","metric":"average_salary"}],"order_by":[{"field":"metric","direction":"asc"}]}`, `[["avg payroll per dept",9675],["avg salary per emp",2073.214285714286]]`, 2},
 		{"a11_agg_in_where_subquery", `{"metrics":[{"name":"employees"}],"dimensions":[{"name":"emp.deptno"}],"order_by":[{"field":"emp.deptno","direction":"asc"}],"metric_comparison":{"field":"emp.sal","operator":"gt","metric":"average_salary"}}`, `[[10,2],[20,3],[30,1]]`, 3},
 		{"a14_agg_in_correlated_subquery", `{"metrics":[{"name":"employees"}],"dimensions":[{"name":"emp.deptno"}],"order_by":[{"field":"emp.deptno","direction":"asc"}],"metric_comparison":{"field":"emp.sal","operator":"gt","metric":"average_salary","partition_by":"emp.deptno"}}`, `[[10,1],[20,3],[30,2]]`, 3},
 	} {
@@ -120,6 +122,52 @@ func TestOssieQueryMetricsScopes(t *testing.T) {
 				t.Fatal("unterminated upstream expansion")
 			}
 			compareResultBags(t, db, capture.statements[0], reference, tc.rows)
+		})
+	}
+}
+
+// A NULL department is a real detail group. UNION ALL must preserve it
+// alongside the grand total, even when the projected results are identical.
+func TestAggregateResultSetBoundaries(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "boundaries.duckdb")
+	db, err := sql.Open("duckdb", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`CREATE SCHEMA scott; CREATE TABLE scott.emp(empno INTEGER PRIMARY KEY,job VARCHAR,sal DECIMAL(8,2),deptno INTEGER);
+ INSERT INTO scott.emp VALUES(1,'A',10,NULL),(2,'A',30,NULL),(3,'B',100,20);`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("testdata/scott_multihop.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := scopedRuntime(t, raw, path)
+	n := 1
+	for _, tc := range []struct {
+		name string
+		q    query.SemanticQuery
+		want string
+	}{
+		{"real_null_and_total", query.SemanticQuery{IncludeTotal: true, Metrics: []query.MetricRef{{Name: "employees"}}, Dimensions: []query.DimensionRef{{Name: "emp.deptno"}}, Filters: query.Predicate{query.Leaf("emp.job", query.FilterEQ, "A")}}, `[[null,2],[null,2]]`},
+		{"empty_total", query.SemanticQuery{IncludeTotal: true, Metrics: []query.MetricRef{{Name: "employees"}, {Name: "average_salary"}}, Dimensions: []query.DimensionRef{{Name: "emp.deptno"}}, Filters: query.Predicate{query.Leaf("emp.job", query.FilterEQ, "Z")}}, `[[null,0,null]]`},
+		{"limit_after_union", query.SemanticQuery{IncludeTotal: true, Metrics: []query.MetricRef{{Name: "employees"}}, Dimensions: []query.DimensionRef{{Name: "emp.deptno"}}, OrderBy: []query.OrderBy{{Field: "employees", Direction: query.SortDesc}}, Limit: &n}, `[[null,3]]`},
+		{"labels_filters_and_limit", query.SemanticQuery{MetricRows: []query.MetricRow{{Label: "dept's average", Metric: "salary", AverageOver: "emp.deptno"}, {Label: "employees", Metric: "average_salary"}}, Filters: query.Predicate{query.Leaf("emp.job", query.FilterEQ, "A")}, OrderBy: []query.OrderBy{{Field: "amount", Direction: query.SortDesc}}, Limit: &n}, `[["dept's average",40]]`},
+		{"threshold_in_both_branches", query.SemanticQuery{MetricRows: []query.MetricRow{{Label: "A", Metric: "salary", AverageOver: "emp.deptno"}, {Label: "B", Metric: "average_salary"}}, MetricComparison: &query.MetricComparison{Field: "emp.sal", Metric: "average_salary", Operator: query.FilterGT}, OrderBy: []query.OrderBy{{Field: "metric", Direction: query.SortAsc}}}, `[["A",100],["B",100]]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.q.Project, tc.q.Model = "sales", "scott_model"
+			result, err := rt.QueryMetrics.QueryMetrics(context.Background(), service.QueryMetricsRequest{Query: tc.q})
+			if err != nil {
+				t.Fatal(err)
+			}
+			encoded, err := json.Marshal(result.Rows)
+			if err != nil || string(encoded) != tc.want {
+				t.Fatalf("rows=%s, want %s (%v)", encoded, tc.want, err)
+			}
 		})
 	}
 }

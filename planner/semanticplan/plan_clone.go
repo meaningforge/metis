@@ -12,6 +12,7 @@ func ClonePlan(input *SemanticPlan) *SemanticPlan {
 	}
 
 	plan := *input
+	plan.ResultSet = input.ResultSet.Clone()
 	plan.Inputs = nil
 	for _, child := range input.Inputs {
 		plan.Inputs = append(plan.Inputs, query.Input[*SemanticPlan]{Kind: child.Kind, Query: ClonePlan(child.Query)})

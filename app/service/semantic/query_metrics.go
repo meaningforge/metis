@@ -142,7 +142,7 @@ func (s *QueryMetricsService) QueryMetrics(ctx context.Context, req QueryMetrics
 	if s.compile == nil || s.runtime == nil {
 		return nil, queryExecutionError(serrors.ErrQueryExecutionUnavailable, "query execution is not configured")
 	}
-	if len(req.Query.Metrics) == 0 {
+	if len(req.Query.Metrics) == 0 && len(req.Query.MetricRows) == 0 {
 		return nil, &serrors.Error{Code: serrors.ErrInvalidQuery, Message: "query_metrics requires at least one metric"}
 	}
 	queryID, err := newQueryID()

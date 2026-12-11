@@ -3,7 +3,6 @@
 package duckdb_test
 
 import (
-	"context"
 	"database/sql"
 	"os"
 	"os/exec"
@@ -11,9 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	service "github.com/meaningforge/metis/app/service/semantic"
 	"github.com/meaningforge/metis/app/tooling/compatibility"
-	"github.com/meaningforge/metis/query"
 	rendersql "github.com/meaningforge/metis/renderer/sql"
 )
 
@@ -141,28 +138,4 @@ datasets:
 	} {
 		t.Run(tc.name, func(t *testing.T) { compareResultBags(t, db, rendersql.SqlRenderResult{SQL: tc.sql}, tc.want, tc.rows) })
 	}
-}
-
-// Each compiled query evaluates its measures at the requested grain. Compose
-// the outputs in one statement so both evaluations see the same snapshot.
-func composeScopedQueries(t *testing.T, compiler *service.CompileService, name string, request query.SemanticQuery, rendered rendersql.SqlRenderResult) rendersql.SqlRenderResult {
-	t.Helper()
-	inner := query.SemanticQuery{Project: request.Project, Model: request.Model, Metrics: []query.MetricRef{{Name: "average_salary"}}}
-	if name == "A9" {
-		inner.Metrics = request.Metrics
-	}
-	sub, err := compiler.Compile(context.Background(), service.CompileRequest{Query: inner, Dialect: "DUCKDB"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	subSQL := sub.SqlRenderResult.SQL
-	switch name {
-	case "A9":
-		rendered.SQL += " UNION ALL SELECT NULL, t.* FROM (" + subSQL + ") t"
-	case "A12":
-		rendered.SQL = "SELECT 'avg payroll per dept', AVG(CAST(d.payroll AS DOUBLE)) FROM (" + rendered.SQL + ") d(deptno,payroll) UNION ALL SELECT 'avg salary per emp', t.* FROM (" + subSQL + ") t"
-
-	}
-	rendered.Parameters = append(rendered.Parameters, sub.SqlRenderResult.Parameters...)
-	return rendered
 }

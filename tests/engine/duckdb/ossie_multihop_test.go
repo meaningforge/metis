@@ -58,9 +58,7 @@ func TestOssieMultihopReference(t *testing.T) {
 		{"A3", "a03_where_before_measure.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "emp.deptno", query.Predicate{query.Leaf("emp.job", query.FilterNEQ, "CLERK")}, 3},
 		{"A4", "a04_having_on_unselected_measure.ost", []query.MetricRef{{Name: "salary"}}, "emp.job", query.Predicate{query.Leaf("employees", query.FilterGT, "2")}, 3},
 		{"A6", "a06_nulls_follow_aggregate.ost", []query.MetricRef{{Name: "employees"}, {Name: "commissioned"}, {Name: "commission"}, {Name: "average_commission"}}, "emp.deptno", nil, 3},
-		{"A9", "a09_rollup_not_average_of_averages.ost", []query.MetricRef{{Name: "employees"}, {Name: "average_salary"}}, "emp.deptno", nil, 4},
 		{"A10", "a10_cte_passes_measures_through.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "emp.deptno", query.Predicate{query.Leaf("emp.job", query.FilterIN, []string{"CLERK", "SALESMAN"})}, 3},
-		{"A12", "a12_aggregate_over_agg_values.ost", []query.MetricRef{{Name: "salary"}}, "emp.deptno", nil, 2},
 		{"A7", "a07_empty_input_set.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "average_salary"}}, "", query.Predicate{query.Leaf("emp.deptno", query.FilterEQ, "40")}, 1},
 		{"B1", "b01_many_to_one_no_fan_out.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "dept.dname", nil, 3},
 		{"B3", "b03_top_n_join_as_filter.ost", []query.MetricRef{{Name: "salary"}}, "emp.job", nil, 4},
@@ -126,10 +124,6 @@ func TestOssieMultihopReference(t *testing.T) {
 				t.Fatal(err)
 			}
 			rendered := result.SqlRenderResult
-			switch tc.name {
-			case "A9", "A12":
-				rendered = composeScopedQueries(t, rt.Compile, tc.name, request, rendered)
-			}
 			if tc.name == "B7" && !strings.Contains(rendered.SQL, `"emp"."sal" BETWEEN "salgrade"."losal" AND "salgrade"."hisal"`) {
 				t.Fatalf("missing direct salary range join in B07 SQL:\n%s", rendered.SQL)
 			}

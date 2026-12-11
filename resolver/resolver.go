@@ -50,7 +50,7 @@ func (r *Resolver) Resolve(ctx context.Context, q query.SemanticQuery) (*Semanti
 	if q.Model == "" {
 		return nil, invalidQuery("model is required", nil)
 	}
-	if len(q.Metrics) == 0 && len(q.Dimensions) == 0 {
+	if len(q.Metrics) == 0 && len(q.Dimensions) == 0 && q.MetricRows == nil {
 		return nil, invalidQuery("at least one metric or dimension is required", nil)
 	}
 	if q.Limit != nil && *q.Limit <= 0 {
@@ -73,7 +73,31 @@ func (r *Resolver) Resolve(ctx context.Context, q query.SemanticQuery) (*Semanti
 	if err != nil {
 		return nil, err
 	}
-	return resolveModelQuery(q, modelLookup.ManifestModel())
+	model := modelLookup.ManifestModel()
+	branches, result, err := q.ResultBranches()
+	if err != nil {
+		return nil, invalidQuery(err.Error(), nil)
+	}
+	if result == nil {
+		return resolveModelQuery(q, model)
+	}
+	var outer *SemanticQuerySpec
+	for _, branch := range branches {
+		resolved, err := resolveModelQuery(branch, model)
+		if err != nil {
+			return nil, err
+		}
+		if len(result.Rows) > 0 && !ossie.MetricDatatypeSupportsZero(resolved.Metrics[0].Metric.Datatype) {
+			return nil, invalidQuery("metric_rows requires numeric metrics", nil)
+		}
+		if outer == nil {
+			outer = resolved
+			outer.ResultSet = result
+		} else {
+			outer.Inputs = append(outer.Inputs, query.Input[*SemanticQuerySpec]{Kind: query.ResultBranch, Query: resolved})
+		}
+	}
+	return outer, nil
 }
 
 func resolveModelQuery(q query.SemanticQuery, model *manifest.ModelIndex) (*SemanticQuerySpec, error) {

@@ -344,6 +344,34 @@ do not restrict the threshold. The partition uses SQL equality, so a NULL
 partition key has no matching benchmark. A NULL salary or threshold does
 not pass the comparison. Both scopes execute in one SQL statement.
 
+## Grand totals and aggregation over group results
+
+Use `"include_total": true` on a grouped metric query to return the detail
+groups and one grand total. Core computes the total independently over the
+same filtered population. A real NULL-key group and the grand total can both
+appear. Ordering and the row limit apply to the combined result. A09 returns
+14 employees with a company average of 29,025 / 14.
+
+To return labeled numeric results at different grains, select `metric_rows`:
+
+```json
+{
+  "metric_rows": [
+    {"label": "avg payroll per dept", "metric": "salary", "average_over": "emp.deptno"},
+    {"label": "avg salary per emp", "metric": "average_salary"}
+  ],
+  "order_by": [{"field": "metric", "direction": "asc"}]
+}
+```
+
+The result columns are `metric` (string label) and `amount` (floating point).
+Each row has its own aggregation grain. In A12 the first row averages the
+completed department payrolls, giving 9,675. The second evaluates the
+employee average directly. Shared row filters, metric comparisons and data
+policies apply to each branch. These layouts execute in one SQL statement.
+Run the four driver-level upstream comparisons with `OSSIE_GIT_DIR` set and
+`CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run TestOssieQueryMetricsScopes -count=1`.
+
 ## Reproducing the dbt revenue case
 
 Run from the repository root with the built CLI on PATH.

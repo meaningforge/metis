@@ -186,6 +186,18 @@ func (s *DiscoveryService) authorizeSemanticQueryAssets(ctx context.Context, sem
 	if s == nil || s.manifest == nil {
 		return nil
 	}
+	branches, layout, e := semanticQuery.ResultBranches()
+	if e != nil {
+		return &serrors.Error{Code: serrors.ErrInvalidQuery, Message: e.Error()}
+	}
+	if layout != nil {
+		for _, branch := range branches {
+			if err := s.authorizeSemanticQueryAssets(ctx, branch, action); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	lookup, err := s.manifest.Lookup()
 	if err != nil {
 		return err
@@ -367,6 +379,23 @@ func (s *DiscoveryService) semanticQueryGovernanceWarnings(semanticQuery query.S
 	if s == nil || s.manifest == nil {
 		return nil, nil
 	}
+	branches, layout, e := semanticQuery.ResultBranches()
+	if e != nil {
+		return nil, e
+	}
+	if layout != nil {
+		byRef := map[string]artifact.Warning{}
+		for _, branch := range branches {
+			items, err := s.semanticQueryGovernanceWarnings(branch)
+			if err != nil {
+				return nil, err
+			}
+			for _, w := range items {
+				byRef[w.AssetRef] = w
+			}
+		}
+		return sortedGovernanceWarnings(byRef), nil
+	}
 	lookup, err := s.manifest.Lookup()
 	if err != nil || lookup == nil {
 		return nil, err
@@ -510,6 +539,9 @@ func (s *DiscoveryService) semanticQueryGovernanceWarnings(semanticQuery query.S
 			}
 		}
 	}
+	return sortedGovernanceWarnings(warnings), nil
+}
+func sortedGovernanceWarnings(warnings map[string]artifact.Warning) []artifact.Warning {
 	refs := make([]string, 0, len(warnings))
 	for ref := range warnings {
 		refs = append(refs, ref)
@@ -519,5 +551,5 @@ func (s *DiscoveryService) semanticQueryGovernanceWarnings(semanticQuery query.S
 	for _, ref := range refs {
 		result = append(result, warnings[ref])
 	}
-	return result, nil
+	return result
 }

@@ -13,6 +13,9 @@ func BuildOutputSchema(plan *semanticplan.SemanticPlan) (artifact.OutputSchema, 
 	if plan == nil {
 		return artifact.OutputSchema{}, outputSchemaError("semantic plan is required", nil)
 	}
+	if plan.ResultSet != nil && len(plan.ResultSet.Rows) > 0 {
+		return artifact.OutputSchema{Columns: []artifact.OutputColumn{{Name: "metric", Kind: artifact.OutputDimension, Datatype: ossie.DataTypeString}, {Name: "amount", Kind: artifact.OutputMetric, Datatype: ossie.DataTypeFloat}}}, nil
+	}
 	if LoweringStrategyForPlan(plan) == SemanticLoweringAdditiveAttribution {
 		return buildAdditiveAttributionOutputSchema(plan)
 	}

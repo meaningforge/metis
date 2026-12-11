@@ -16,7 +16,7 @@ import (
 type ResolvedWork struct {
 	Query            *resolver.SemanticQuerySpec
 	Evaluation       *evaluation.MetricEvaluationPlan
-	InputEvaluations []*evaluation.MetricEvaluationPlan
+	InputEvaluations map[*resolver.SemanticQuerySpec]*evaluation.MetricEvaluationPlan
 }
 
 // CollectWorkload builds canonical bounded policy input without constructing
@@ -29,11 +29,15 @@ func CollectWorkload(principal auth.Principal, projectID string, queries []Resol
 	expanded := make([]ResolvedWork, 0, len(queries))
 	for _, item := range queries {
 		expanded = append(expanded, item)
-		if item.Query == nil || len(item.Query.Inputs) != len(item.InputEvaluations) {
+		if item.Query == nil {
 			return Request{}, ErrInvalid
 		}
-		for i, input := range item.Query.Inputs {
-			expanded = append(expanded, ResolvedWork{Query: input.Query, Evaluation: item.InputEvaluations[i]})
+		for _, child := range item.Query.InputQueries() {
+			metricPlan, ok := item.InputEvaluations[child]
+			if !ok {
+				return Request{}, ErrInvalid
+			}
+			expanded = append(expanded, ResolvedWork{Query: child, Evaluation: metricPlan})
 		}
 	}
 	req := Request{Principal: principal, ProjectID: projectID}

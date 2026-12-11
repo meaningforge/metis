@@ -104,6 +104,14 @@ func projectSemanticPlan(p *projector, plan *SemanticPlan) {
 		if plan.PolicyScope != "" {
 			p.text("policy_scope", plan.PolicyScope)
 		}
+		if plan.ResultSet != nil {
+			value, err := json.Marshal(plan.ResultSet)
+			if err != nil {
+				p.err = err
+				return
+			}
+			p.text("result_set", string(value))
+		}
 		for _, input := range plan.Inputs {
 			if input.Query == nil {
 				p.absent(string(input.Kind))

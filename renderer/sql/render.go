@@ -126,9 +126,15 @@ func (state renderState) renderBlockBody(behavior Behavior, block sqlplan.QueryB
 	var b strings.Builder
 	b.WriteString("SELECT\n")
 	for i, item := range block.Projections {
-		rendered, err := RenderExpression(behavior, item.Expr)
-		if err != nil {
-			return "", nil, err
+		rendered := "?"
+		if item.BoundLabel != "" {
+			params = append(params, QueryParameter{Value: item.BoundLabel})
+		} else {
+			var err error
+			rendered, err = RenderExpression(behavior, item.Expr)
+			if err != nil {
+				return "", nil, err
+			}
 		}
 		b.WriteString("    " + rendered)
 		if item.Alias != "" {
@@ -357,6 +363,19 @@ func renderBooleanPredicate(behavior Behavior, predicate sqlplan.BooleanPredicat
 }
 
 func (state renderState) renderRelation(behavior Behavior, relation sqlplan.RelationRef, inputs map[string]sqlplan.QueryInput, visible map[sqlplan.QueryBlockID]string) (string, []QueryParameter, error) {
+	if len(relation.UnionAll) > 0 {
+		arms := make([]string, 0, len(relation.UnionAll))
+		var params []QueryParameter
+		for _, arm := range relation.UnionAll {
+			body, values, err := state.renderRelation(behavior, sqlplan.RelationRef{Input: &arm}, inputs, visible)
+			if err != nil {
+				return "", nil, err
+			}
+			arms = append(arms, "SELECT * FROM "+body+" AS "+behavior.QuoteIdentifier(arm.Alias))
+			params = append(params, values...)
+		}
+		return "(\n" + indentSQL(strings.Join(arms, "\nUNION ALL\n"), "    ") + "\n)", params, nil
+	}
 	if source := relation.FilteredSource; source != nil {
 		name, err := behavior.QuoteSource(source.Name)
 		if err != nil {

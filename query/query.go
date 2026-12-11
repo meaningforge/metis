@@ -168,6 +168,8 @@ func (n *TopN) UnmarshalJSON(data []byte) error {
 // Input describes a separately evaluated relation used by an enclosing query.
 type InputKind string
 
+const ResultBranch InputKind = "result_branch"
+
 const (
 	RankedMembers   InputKind = "ranked_members"
 	MetricThreshold InputKind = "metric_threshold"
@@ -217,6 +219,8 @@ func (op FilterOperator) ComparisonSQL() (string, bool) {
 }
 
 type SemanticQuery struct {
+	IncludeTotal     bool              `json:"include_total,omitempty"`
+	MetricRows       []MetricRow       `json:"metric_rows,omitempty"`
 	MetricComparison *MetricComparison `json:"metric_comparison,omitempty"`
 	TopN             *TopN             `json:"top_n,omitempty"`
 	Project          string            `json:"project"`
@@ -239,7 +243,7 @@ func (q *SemanticQuery) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return err
 	}
-	allowed := map[string]bool{"project": true, "model": true, "intent": true, "metrics": true, "dimensions": true, "filters": true, "order_by": true, "limit": true, "top_n": true, "metric_comparison": true}
+	allowed := map[string]bool{"project": true, "model": true, "intent": true, "metrics": true, "dimensions": true, "filters": true, "order_by": true, "limit": true, "top_n": true, "metric_comparison": true, "include_total": true, "metric_rows": true}
 	for field := range fields {
 		if !allowed[field] {
 			return fmt.Errorf("semantic query contains unknown field %q", field)
