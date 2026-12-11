@@ -40,7 +40,8 @@ high-precision fractional numbers or timestamp strings that YAML would coerce. B
 subset through the adapter:
 
 - One semantic model containing ordinary named tables with lowercase SQL identifiers.
-- Fields reading a single physical column. Grouping fields may use an alias.
+- Fields reading a single physical column. Grouping fields may use an alias
+  or extract the integer calendar year from a source column.
   Key and metric input fields must use the identical field and column name.
 - Model-level `COUNT(dataset.field)`, numeric `SUM(dataset.field)` and floating-point `AVG(CAST(dataset.field AS DOUBLE))`.
 - Many-to-one relationships on aligned field lists with a declared matching
@@ -99,8 +100,11 @@ A query filter on a scoped measure runs after aggregation at the requested
 grain. For measures from different tables, the filter uses the aligned values:
 an absent COUNT contributes zero, and an absent SUM or AVG is NULL. A measure used
 only for filtering can be omitted from the result columns. Ordering and limit
-apply to the surviving groups. The floating-point ratio below can combine two
-scoped measures after each branch has finished aggregating.
+apply to the surviving groups. Ratios and sums of two scoped measures use their completed
+aggregates. `AGG(emp.sum_sal) + AGG(emp.sum_comm)` propagates NULL commission.
+`AGG(emp.sum_sal) + COALESCE(AGG(emp.sum_comm), 0)` treats missing commission
+as zero. An integer dimension can use `EXTRACT(YEAR FROM hiredate)` to group
+these measures by hiring year.
 
 This implements the row identity rule from the upstream relational interface
 within Métis semantic queries. See [Ossie relational semantics, sections 8–9](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/core-spec/relational_semantics.md).
@@ -165,9 +169,12 @@ department's average.
 
 With `OSSIE_GIT_DIR` pointing to an Apache Ossie Git object database containing
 the pinned 0.3 revision, run
-`CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run 'TestOssieMultihopReference|TestSalaryRangeScopedAggregates|TestScopedAggregateAcrossTwoFanouts|TestScopedAggregateEmployeeRoles|TestScopedOuterJoinTotalsWithoutMatches|TestScopedPayrollAcrossFanouts|TestCrossAndNonuniqueFilterPopulations' -count=1`.
-The upstream comparison executes the Métis query and the pinned reference SQL
-on the same SCOTT data, checking every row and its multiplicity.
+`CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run 'TestOssieMultihopReference|TestOssieQueryMetricsScopes|TestSalaryRangeScopedAggregates|TestScopedAggregateAcrossTwoFanouts|TestScopedAggregateEmployeeRoles|TestScopedOuterJoinTotalsWithoutMatches|TestScopedPayrollAcrossFanouts|TestCrossAndNonuniqueFilterPopulations' -count=1`.
+Together, `TestOssieMultihopReference` and `TestOssieQueryMetricsScopes` cover
+all 15 A queries and all 28 B queries (including subcases) at the pinned
+revision. Each case calls `QueryMetrics` and records one statement at the
+DuckDB driver. The test executes the upstream expansion independently and
+compares the returned API rows in order, including NULLs and duplicates.
 [A06](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/a06_nulls_follow_aggregate.ost)
 counts a zero commission in the average and excludes NULL commissions.
 [A07](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/a07_empty_input_set.ost)

@@ -33,14 +33,46 @@ const aggregateColumn = `(?:([a-z_][a-z0-9_]*)\.)?([a-z_][a-z0-9_]*)`
 var simpleColumnAggregate = regexp.MustCompile(`^(SUM|COUNT)\(` + aggregateColumn + `\)$`)
 var floatingAverage = regexp.MustCompile(`^AVG\(CAST\(` + aggregateColumn + ` AS DOUBLE\)\)$`)
 
-var floatingMetricRatio = regexp.MustCompile(`^CAST\(([a-z_][a-z0-9_]*) AS DOUBLE\) / ([a-z_][a-z0-9_]*)$`)
+// ScopedFormula combines two completed local measures at their requested grain.
+type ScopedFormula struct {
+	Left, Right string
+	Operation   string
+}
 
-func ParseFloatingMetricRatio(sql string) (numerator, denominator string, ok bool) {
-	m := floatingMetricRatio.FindStringSubmatch(sql)
-	if m == nil {
-		return "", "", false
+const (
+	ScopedRatio       = "ratio"
+	ScopedSum         = "sum"
+	ScopedSumWithZero = "sum_with_zero"
+)
+
+const metricOperand = `([a-z_][a-z0-9_]*)`
+
+var scopedFormulaPatterns = []struct {
+	op string
+	re *regexp.Regexp
+}{
+	{ScopedRatio, regexp.MustCompile(`^CAST\(` + metricOperand + ` AS DOUBLE\) / ` + metricOperand + `$`)},
+	{ScopedSum, regexp.MustCompile(`^` + metricOperand + ` \+ ` + metricOperand + `$`)},
+	{ScopedSumWithZero, regexp.MustCompile(`^` + metricOperand + ` \+ COALESCE\(` + metricOperand + `, 0\)$`)},
+}
+
+func ParseScopedFormula(sql string) (ScopedFormula, bool) {
+	for _, pattern := range scopedFormulaPatterns {
+		if m := pattern.re.FindStringSubmatch(sql); m != nil {
+			return ScopedFormula{Left: m[1], Right: m[2], Operation: pattern.op}, true
+		}
 	}
-	return m[1], m[2], true
+	return ScopedFormula{}, false
+}
+
+var yearColumn = regexp.MustCompile(`^YEAR\(([a-z_][a-z0-9_]*)\)$`)
+
+func YearColumn(sql string) (string, bool) {
+	m := yearColumn.FindStringSubmatch(sql)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
 }
 
 func ParseColumnAggregate(sql string) (ColumnAggregate, bool) {

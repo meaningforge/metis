@@ -250,12 +250,15 @@ func TestFloatingAverageRejectsInvalidInputs(t *testing.T) {
 	}
 }
 
-func TestScopedRatioAndFilterMigration(t *testing.T) {
+func TestScopedFormulaAndFilterMigration(t *testing.T) {
 	raw := fixture(t, "../../../tests/engine/duckdb/testdata/scott_multihop.yaml")
 	for _, tc := range []struct{ before, after string }{
 		{"AGG(emp.sum_sal) AS DOUBLE", "AGG(emp.missing) AS DOUBLE"},
 		{"/ AGG(dept.dept_count)", "/ AGG(dept.missing)"},
 		{"salary_per_department, datatype: Float", "salary_per_department, datatype: Integer"},
+		{"AGG(emp.sum_sal) + AGG(emp.sum_comm)", "AGG(emp.sum_sal) + AGG(emp.missing)"},
+		{"COALESCE(AGG(emp.sum_comm), 0)", "COALESCE(emp__sum_comm, 0)"},
+		{"EXTRACT(YEAR FROM hiredate)", "EXTRACT(YEAR FROM emp.hiredate)"},
 		{"kind: definition_filter, filters:", "kind: definition_filter, typo:"},
 		{"kind: definition_filter, filters:", "kind: definition_filter, stage: post_aggregation, filters:"},
 		{"field: employee_job, operator: eq", "field: unknown_job, operator: eq"},

@@ -17,6 +17,7 @@ datasets:
     fields:
       - {name: empno, datatype: Integer, expression: {sql: empno}}
       - {name: deptno, datatype: Integer, dimension: {}, expression: {sql: deptno}}
+      - {name: hire_year, datatype: Integer, dimension: {}, expression: {sql: EXTRACT(YEAR FROM hiredate)}}
       - {name: employee_job, datatype: String, expression: {sql: job}}
       - {name: comm, datatype: Decimal, expression: {sql: comm}}
       - {name: job, datatype: String, dimension: {}, expression: {sql: job}}
@@ -125,6 +126,9 @@ metrics:
   - {name: clerks, datatype: Integer, expression: {sql: AGG(emp.clerk_count)}}
   - {name: clerk_payroll, datatype: Decimal, expression: {sql: AGG(emp.clerk_salary)}}
   - {name: clerk_payroll_per_department, datatype: Float, expression: {sql: CAST(AGG(emp.clerk_salary) AS DOUBLE) / AGG(dept.dept_count)}}
+  - {name: salary_per_employee, datatype: Float, expression: {sql: CAST(AGG(emp.sum_sal) AS DOUBLE) / AGG(emp.emp_count)}}
+  - {name: total_pay, datatype: Decimal, expression: {sql: AGG(emp.sum_sal) + AGG(emp.sum_comm)}}
+  - {name: total_pay_zero_commission, datatype: Decimal, expression: {sql: "AGG(emp.sum_sal) + COALESCE(AGG(emp.sum_comm), 0)"}}
   - {name: salary_per_department, datatype: Float, expression: {sql: CAST(AGG(emp.sum_sal) AS DOUBLE) / AGG(dept.dept_count)}}
   - {name: grades, datatype: Integer, expression: {sql: AGG(salgrade.grade_count)}}
   - {name: departments, datatype: Integer, expression: {sql: AGG(dept.dept_count)}}

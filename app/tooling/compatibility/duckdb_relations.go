@@ -50,7 +50,12 @@ func DuckDBRelations(raw []byte) (string, error) {
 	for _, ds := range model.Datasets {
 		fields := make([]string, 0, len(ds.Fields)+len(locals[ds.Name]))
 		for _, f := range ds.Fields {
-			fields = append(fields, "src."+quote(f.Expression.Dialects[0].Expression)+" AS "+quote(f.Name))
+			source := f.Expression.Dialects[0].Expression
+			projection := "src." + quote(source)
+			if column, ok := ossie.YearColumn(source); ok {
+				projection = "YEAR(src." + quote(column) + ")"
+			}
+			fields = append(fields, projection+" AS "+quote(f.Name))
 		}
 		if len(locals[ds.Name]) > 0 && len(ds.PrimaryKey) == 0 {
 			return "", fmt.Errorf("dataset %s requires a primary key for relational AGG", ds.Name)

@@ -16,6 +16,7 @@ import (
 // This subset has the same field resolution and aggregate semantics in both
 // snapshots. A general ANSI expression is not portable OSSIE_SQL_2026.
 var identifier = regexp.MustCompile("^[a-z_][a-z0-9_]*$")
+var extractYear = regexp.MustCompile(`^EXTRACT\(YEAR FROM ([a-z_][a-z0-9_]*)\)$`)
 
 func rows(obj map[string]any, key string) []map[string]any {
 	raw, _ := obj[key].([]any)
@@ -231,7 +232,9 @@ func translateTable(ds map[string]any, forward bool) (tableShape, error) {
 			return t, err
 		}
 		if !identifier.MatchString(sql) {
-			return t, fmt.Errorf("field %s requires a simple source column", name)
+			if err := translateYearField(f, sql, forward); err != nil {
+				return t, err
+			}
 		}
 		if _, ok := t.fields[name]; ok {
 			return t, fmt.Errorf("duplicate field %s", name)
@@ -253,6 +256,23 @@ func translateTable(ds map[string]any, forward bool) (tableShape, error) {
 		}
 	}
 	return t, nil
+}
+
+// The portable form is SQL-standard EXTRACT. The runtime expression parser
+// recognizes the corresponding single-argument YEAR function.
+func translateYearField(field map[string]any, sql string, forward bool) error {
+	if field["datatype"] == "Integer" {
+		if forward {
+			if column, ok := ossie.YearColumn(sql); ok {
+				field["expression"] = map[string]any{"sql": "EXTRACT(YEAR FROM " + column + ")"}
+				return nil
+			}
+		} else if match := extractYear.FindStringSubmatch(sql); match != nil {
+			rows(field["expression"].(map[string]any), "dialects")[0]["expression"] = "YEAR(" + match[1] + ")"
+			return nil
+		}
+	}
+	return fmt.Errorf("field %v requires a simple source column or integer year extraction", field["name"])
 }
 
 func reverseRelationship(rel map[string]any) {
@@ -310,9 +330,9 @@ func translateModel(obj map[string]any, forward bool, scopes []*metricScopes) er
 		if err != nil {
 			return err
 		}
-		if ratio, err := translateRatio(m, sql, names, forward); err != nil {
+		if formula, err := translateScopedFormula(m, sql, names, forward); err != nil {
 			return err
-		} else if ratio {
+		} else if formula {
 			continue
 		}
 		agg, ok := ossie.ParseColumnAggregate(sql)

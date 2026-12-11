@@ -18,31 +18,9 @@ import (
 	rendersql "github.com/meaningforge/metis/renderer/sql"
 )
 
-// Compare the two result bags on the same database, including NULLs and
-// multiplicity. Read the reference SQL and data from the pinned upstream blobs.
 func TestOssieMultihopReference(t *testing.T) {
 	gitDir := ossieGitDir(t)
-	path := filepath.Join(t.TempDir(), "upstream.duckdb")
-	conn, err := native.NewConnector(path, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	db := sql.OpenDB(conn)
-	defer db.Close()
-	if _, err := db.Exec(pinnedQueryBlob(t, gitDir, "scott/scott.sql")); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile("testdata/scott_multihop.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	rt := scopedRuntime(t, raw, path)
-	// Compare the compiled and upstream results on the same snapshot.
-	tx, err := db.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback()
+	fixture := newOssieQueryFixture(t, gitDir)
 	reportAndManager := []query.MetricRef{{Name: "reports"}, {Name: "report_salary"}, {Name: "employees"}, {Name: "salary"}}
 	employeeAndPet := []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "pets"}, {Name: "pet_age"}}
 	payroll := []query.MetricRef{{Name: "departments"}, {Name: "employees"}, {Name: "salary"}, {Name: "salary_per_department"}}
@@ -57,22 +35,25 @@ func TestOssieMultihopReference(t *testing.T) {
 		{"A2", "a02_measure_per_group.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "emp.deptno", nil, 3},
 		{"A3", "a03_where_before_measure.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "emp.deptno", query.Predicate{query.Leaf("emp.job", query.FilterNEQ, "CLERK")}, 3},
 		{"A4", "a04_having_on_unselected_measure.ost", []query.MetricRef{{Name: "salary"}}, "emp.job", query.Predicate{query.Leaf("employees", query.FilterGT, "2")}, 3},
+		{"A5", "a05_scalar_ops_on_measure_values.ost", []query.MetricRef{{Name: "salary_per_employee"}, {Name: "average_salary"}, {Name: "total_pay_zero_commission"}}, "emp.deptno", nil, 3},
 		{"A6", "a06_nulls_follow_aggregate.ost", []query.MetricRef{{Name: "employees"}, {Name: "commissioned"}, {Name: "commission"}, {Name: "average_commission"}}, "emp.deptno", nil, 3},
-		{"A10", "a10_cte_passes_measures_through.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "emp.deptno", query.Predicate{query.Leaf("emp.job", query.FilterIN, []string{"CLERK", "SALESMAN"})}, 3},
 		{"A7", "a07_empty_input_set.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "average_salary"}}, "", query.Predicate{query.Leaf("emp.deptno", query.FilterEQ, "40")}, 1},
+		{"A8", "a08_group_by_all_skips_measures.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}}, "emp.hire_year", nil, 4},
+		{"A10", "a10_cte_passes_measures_through.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "emp.deptno", query.Predicate{query.Leaf("emp.job", query.FilterIN, []string{"CLERK", "SALESMAN"})}, 3},
+		{"A13", "a13_nested_ctes_pass_measures_through.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "emp.deptno", query.Predicate{query.Leaf("emp.job", query.FilterIN, []string{"CLERK", "SALESMAN"})}, 3},
+		{"A15", "a15_null_measure_propagates.ost", []query.MetricRef{{Name: "total_pay"}}, "emp.deptno", nil, 3},
 		{"B1", "b01_many_to_one_no_fan_out.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "dept.dname", nil, 3},
-		{"B3", "b03_top_n_join_as_filter.ost", []query.MetricRef{{Name: "salary"}}, "emp.job", nil, 4},
-		{"B6", "b06_range_join_fan_out.ost", []query.MetricRef{{Name: "employees"}, {Name: "grades"}}, "emp.deptno", matchedRows("emp.empno", "salgrade.grade"), 3},
-		{"B13", "b13_cross_join_no_inflation.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "all_employees__employee_count"}, {Name: "all_employees__sum_salary"}}, "", matchedRows("emp.empno", "all_employees.empno"), 1},
-		{"B13a", "b13_cross_join_no_inflation.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "all_pets__pet_count"}, {Name: "all_pets__sum_age"}}, "", matchedRows("emp.empno", "all_pets.pname"), 1},
-		{"B19", "b19_nonunique_filter_no_fan_out.ost", []query.MetricRef{{Name: "salary"}}, "emp.job", query.Predicate{query.Leaf("colleague.job", query.FilterEQ, "SALESMAN")}, 3},
 		{"B2", "b02_filter_on_joined_relation.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "emp.job", query.Predicate{query.Leaf("dept.loc", query.FilterEQ, "NEW YORK")}, 3},
+		{"B3", "b03_top_n_join_as_filter.ost", []query.MetricRef{{Name: "salary"}}, "emp.job", nil, 4},
 		{"B4", "b04_one_side_counted_once.ost", []query.MetricRef{{Name: "departments"}, {Name: "employees"}}, "emp.job", nil, 5},
-		{"B18", "b18_filter_restricts_one_side_measure.ost", []query.MetricRef{{Name: "departments"}, {Name: "employees"}}, "emp.job", query.Predicate{query.Leaf("emp.sal", query.FilterGT, "1000")}, 5},
 		{"B5", "b05_manager_counted_once.ost", []query.MetricRef{{Name: "reports"}, {Name: "employees"}, {Name: "salary"}}, "report.job", matchedRows("report.empno", "emp.empno"), 4},
 		{"B5a", "b05_manager_counted_once.ost", employeeAndPet, "pet.species", matchedRows("emp.empno", "pet.pname"), 3},
+		{"B6", "b06_range_join_fan_out.ost", []query.MetricRef{{Name: "employees"}, {Name: "grades"}}, "emp.deptno", matchedRows("emp.empno", "salgrade.grade"), 3},
+		{"B7", "b07_three_way_join_fan_out.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "departments"}}, "grade", nil, 5},
 		{"B8", "b08_many_to_many_chasm_trap.ost", []query.MetricRef{{Name: "salary"}, {Name: "colleagues"}}, "emp.deptno", matchedRows("emp.empno", "colleague.empno"), 3},
 		{"B8a", "b08_many_to_many_chasm_trap.ost", []query.MetricRef{{Name: "reports"}, {Name: "report_salary"}, {Name: "pets"}, {Name: "pet_age"}}, "pet.species", matchedRows("report.empno", "pet.pname"), 2},
+		// B08b starts at bonus. Only bonus recipients belong to its population.
+		{"B8b", "b08_many_to_many_chasm_trap.ost", []query.MetricRef{{Name: "salary"}, {Name: "bonuses"}, {Name: "bonus_amount"}, {Name: "pets"}}, "ename", query.Predicate{query.Leaf("bonus.job", query.FilterIsNotNull, nil)}, 2},
 		{"B9", "b09_inner_join_matched_rows.ost", reportAndManager, "", matchedRows("report.empno", "emp.empno"), 1},
 		{"B9a", "b09_inner_join_matched_rows.ost", employeeAndPet, "", matchedRows("emp.empno", "pet.pname"), 1},
 		{"B10", "b10_left_join_null_padding.ost", reportAndManager, "", query.Predicate{query.Leaf("report.empno", query.FilterIsNotNull, nil)}, 1},
@@ -81,13 +62,14 @@ func TestOssieMultihopReference(t *testing.T) {
 		{"B11a", "b11_right_join_keeps_non_managers.ost", employeeAndPet, "", query.Predicate{query.Leaf("pet.pname", query.FilterIsNotNull, nil)}, 1},
 		{"B12", "b12_full_join_each_row_once.ost", reportAndManager, "", nil, 1},
 		{"B12a", "b12_full_join_each_row_once.ost", employeeAndPet, "", nil, 1},
-		{"B7", "b07_three_way_join_fan_out.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "departments"}}, "grade", nil, 5},
-		// B08b starts at bonus. Only bonus recipients belong to its population.
-		{"B8b", "b08_many_to_many_chasm_trap.ost", []query.MetricRef{{Name: "salary"}, {Name: "bonuses"}, {Name: "bonus_amount"}, {Name: "pets"}}, "ename", query.Predicate{query.Leaf("bonus.job", query.FilterIsNotNull, nil)}, 2},
+		{"B13", "b13_cross_join_no_inflation.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "all_employees__employee_count"}, {Name: "all_employees__sum_salary"}}, "", matchedRows("emp.empno", "all_employees.empno"), 1},
+		{"B13a", "b13_cross_join_no_inflation.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "all_pets__pet_count"}, {Name: "all_pets__sum_age"}}, "", matchedRows("emp.empno", "all_pets.pname"), 1},
 		{"B14", "b14_ratio_across_relations.ost", payroll, "", matchedRows("dept.deptno", "emp.empno"), 1},
 		{"B15", "b15_left_join_changes_ratio.ost", payroll, "", query.Predicate{query.Leaf("dept.deptno", query.FilterIsNotNull, nil)}, 1},
 		{"B16", "b16_on_filter_keeps_left_rows.ost", []query.MetricRef{{Name: "departments"}, {Name: "clerks"}, {Name: "clerk_payroll"}, {Name: "clerk_payroll_per_department"}}, "", query.Predicate{query.Leaf("dept.deptno", query.FilterIsNotNull, nil)}, 1},
 		{"B17", "b17_left_join_empty_group.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "average_salary"}}, "dept.dname", query.Predicate{query.Leaf("departments", query.FilterGT, "0")}, 4},
+		{"B18", "b18_filter_restricts_one_side_measure.ost", []query.MetricRef{{Name: "departments"}, {Name: "employees"}}, "emp.job", query.Predicate{query.Leaf("emp.sal", query.FilterGT, "1000")}, 5},
+		{"B19", "b19_nonunique_filter_no_fan_out.ost", []query.MetricRef{{Name: "salary"}}, "emp.job", query.Predicate{query.Leaf("colleague.job", query.FilterEQ, "SALESMAN")}, 3},
 		{"B20", "b20_having_on_one_side_measure.ost", []query.MetricRef{{Name: "departments"}}, "emp.job", query.Predicate{query.Leaf("departments", query.FilterGT, "1")}, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -96,45 +78,27 @@ func TestOssieMultihopReference(t *testing.T) {
 			if !ok {
 				t.Fatalf("missing upstream case %s", tc.name)
 			}
-			_, expansion, ok := strings.Cut(section, "> {_|\n")
-			if !ok {
-				t.Fatal("missing reference SQL")
-			}
-			reference, _, ok := strings.Cut(expansion, "\n|_} : string")
-			if !ok {
-				t.Fatal("unterminated reference SQL")
-			}
+			reference := upstreamExpansion(t, section)
 			request := query.SemanticQuery{Project: "sales", Model: "scott_model", Metrics: tc.metrics, Filters: tc.filters}
 			if tc.group != "" {
 				request.Dimensions = []query.DimensionRef{{Name: tc.group}}
+				request.OrderBy = []query.OrderBy{{Field: tc.group, Direction: query.SortAsc}}
 			}
 			if tc.name == "B3" {
 				request.TopN = &query.TopN{Dimension: "emp.deptno", Metric: "salary", Limit: 2}
 			}
-			switch tc.name {
-			case "A4":
+			if tc.name == "A4" {
 				n := 3
 				request.Limit = &n
 				request.OrderBy = []query.OrderBy{{Field: "salary", Direction: query.SortDesc}}
-			case "A2", "A3", "B1", "B3", "B6", "B17", "B19":
-				request.OrderBy = []query.OrderBy{{Field: tc.group, Direction: query.SortAsc}}
 			}
-			result, err := rt.Compile.Compile(context.Background(), service.CompileRequest{Query: request, Dialect: "DUCKDB"})
-			if err != nil {
-				t.Fatal(err)
+			_, statement := fixture.check(t, request, reference, tc.groups)
+			if tc.name == "B7" && !strings.Contains(statement, `"emp"."sal" BETWEEN "salgrade"."losal" AND "salgrade"."hisal"`) {
+				t.Fatalf("missing direct salary range join in B07 SQL:\n%s", statement)
 			}
-			rendered := result.SqlRenderResult
-			if tc.name == "B7" && !strings.Contains(rendered.SQL, `"emp"."sal" BETWEEN "salgrade"."losal" AND "salgrade"."hisal"`) {
-				t.Fatalf("missing direct salary range join in B07 SQL:\n%s", rendered.SQL)
-			}
-			compareResultBags(t, tx, rendered, reference, tc.groups)
 			if tc.name == "B18" {
 				request.Filters = query.Predicate{query.Logical(query.PredicateNot, query.Leaf("emp.sal", query.FilterLTE, "1000"))}
-				negated, err := rt.Compile.Compile(context.Background(), service.CompileRequest{Query: request, Dialect: "DUCKDB"})
-				if err != nil {
-					t.Fatal(err)
-				}
-				compareResultBags(t, tx, negated.SqlRenderResult, reference, tc.groups)
+				fixture.check(t, request, reference, tc.groups)
 			}
 		})
 	}
