@@ -149,3 +149,31 @@ func migrateModel(args []string) int {
 	}
 	return 0
 }
+
+func exportDuckDBModel(args []string) int {
+	fs := flag.NewFlagSet("metis model export-duckdb", flag.ContinueOnError)
+	model := fs.String("model", "", "standalone 0.3 Ossie model")
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+	if *model == "" || fs.NArg() != 0 {
+		fs.Usage()
+		return 2
+	}
+	raw, err := os.ReadFile(*model)
+	if err == nil {
+		var ddl string
+		ddl, err = compatibility.DuckDBRelations(raw)
+		if err == nil {
+			_, err = fmt.Fprint(os.Stdout, ddl)
+		}
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}

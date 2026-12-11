@@ -21,7 +21,7 @@ datasets:
       - {name: comm, datatype: Decimal, expression: {sql: comm}}
       - {name: job, datatype: String, dimension: {}, expression: {sql: job}}
       - {name: ename, datatype: String, dimension: {}, expression: {sql: ename}}
-      - {name: sal, datatype: Decimal, expression: {sql: sal}}
+      - {name: sal, datatype: Decimal, dimension: {}, expression: {sql: sal}}
     metrics:
       - {name: emp_count, datatype: Integer, expression: {sql: COUNT(*)}}
       - name: clerk_count
