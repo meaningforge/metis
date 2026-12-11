@@ -320,6 +320,11 @@ func translateModel(obj map[string]any, forward bool, scopes []*metricScopes) er
 		}
 		delete(rel, "cardinality") // ManyToOne is the upstream default.
 	}
+	if !forward {
+		if err := normalizeColumnRatios(obj, tables, scopes); err != nil {
+			return err
+		}
+	}
 	names := scopedMetricNames(scopes)
 	for _, m := range rows(obj, "metrics") {
 		_, scoped := names[m["name"].(string)]

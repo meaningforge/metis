@@ -213,7 +213,9 @@ func resolveModelQuery(q query.SemanticQuery, model *manifest.ModelIndex) (*Sema
 				return nil, err
 			}
 			out.BooleanFilters = append(out.BooleanFilters, resolved)
-			neededDatasets[dataset] = struct{}{}
+			if dataset != "" {
+				neededDatasets[dataset] = struct{}{}
+			}
 			continue
 		}
 		if err := validateFilter(f); err != nil {
@@ -445,6 +447,9 @@ func resolvedPredicateLeaves(predicates []ResolvedPredicate) []*ResolvedFilter {
 }
 
 func resolveExistenceTargetPredicate(model *manifest.ModelIndex, predicate query.Filter, target string) (ResolvedPredicate, string, error) {
+	if predicate.Kind == query.PredicateTrue || predicate.Kind == query.PredicateFalse {
+		return ResolvedPredicate{Kind: predicate.Kind}, target, nil
+	}
 	if predicate.Kind == query.PredicateExists {
 		return ResolvedPredicate{}, "", unsupportedQueryShape("nested relationship existence is not supported", nil)
 	}
@@ -486,6 +491,9 @@ func resolveExistenceTargetPredicate(model *manifest.ModelIndex, predicate query
 }
 
 func resolveBooleanPredicate(model *manifest.ModelIndex, predicate query.Filter) (ResolvedPredicate, string, error) {
+	if predicate.Kind == query.PredicateTrue || predicate.Kind == query.PredicateFalse {
+		return ResolvedPredicate{Kind: predicate.Kind}, "", nil
+	}
 	if predicate.Kind != query.PredicateAnd && predicate.Kind != query.PredicateOr && predicate.Kind != query.PredicateNot {
 		return ResolvedPredicate{}, "", invalidQuery("unsupported boolean predicate kind", nil)
 	}
@@ -503,10 +511,12 @@ func resolveBooleanPredicate(model *manifest.ModelIndex, predicate query.Filter)
 			if err != nil {
 				return ResolvedPredicate{}, "", err
 			}
-			if dataset != "" && dataset != childDataset {
+			if dataset != "" && childDataset != "" && dataset != childDataset {
 				return ResolvedPredicate{}, "", invalidQuery("boolean predicate leaves must share one dataset in v1", nil)
 			}
-			dataset = childDataset
+			if childDataset != "" {
+				dataset = childDataset
+			}
 			out.Children = append(out.Children, resolved)
 			continue
 		}
@@ -529,9 +539,6 @@ func resolveBooleanPredicate(model *manifest.ModelIndex, predicate query.Filter)
 		dataset = leaf.Dataset
 		copy := leaf
 		out.Children = append(out.Children, ResolvedPredicate{Leaf: &copy})
-	}
-	if dataset == "" {
-		return ResolvedPredicate{}, "", invalidQuery("boolean predicate has no filter leaves", nil)
 	}
 	return out, dataset, nil
 }

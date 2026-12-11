@@ -62,3 +62,43 @@ func translateScopedFormula(m map[string]any, sql string, operands map[string]st
 	}
 	return true, nil
 }
+
+// A COUNT(DISTINCT key) on a single-column primary key equals the row
+// count on that dataset. Both components must be declared local measures
+// with no definition filters, so each can execute at its own home grain.
+var columnRatio = regexp.MustCompile(`^CAST\(SUM\(` + operandName + `\.` + operandName + `\) AS DOUBLE\) / COUNT\(DISTINCT ` + operandName + `\.` + operandName + `\)$`)
+
+func normalizeColumnRatios(model map[string]any, tables map[string]tableShape, scopes []*metricScopes) error {
+	byName := map[string]map[string]any{}
+	for _, metric := range rows(model, "metrics") {
+		byName[metric["name"].(string)] = metric
+	}
+	for _, metric := range rows(model, "metrics") {
+		match := columnRatio.FindStringSubmatch(portableSQL(metric))
+		if match == nil {
+			continue
+		}
+		leftHome, leftColumn, rightHome, rightColumn := match[1], match[2], match[3], match[4]
+		var left, right string
+		for _, scope := range scopes {
+			for _, local := range scope.Locals {
+				operand := byName[scope.Dataset+"__"+local]
+				if operand["custom_extensions"] != nil {
+					continue
+				}
+				if scope.Dataset == leftHome && left == "" && portableSQL(operand) == "SUM("+leftHome+"."+leftColumn+")" {
+					left = leftHome + "." + local
+				}
+				if scope.Dataset == rightHome && right == "" && scope.CountRows[local] == rightColumn {
+					right = rightHome + "." + local
+				}
+			}
+		}
+		rightKeys := tables[rightHome].keys
+		if left == "" || right == "" || len(rightKeys) == 0 || len(rightKeys[0]) != 1 || rightKeys[0][0] != rightColumn {
+			return fmt.Errorf("metric %v requires declared SUM and row count components, with DISTINCT over a single-column primary key", metric["name"])
+		}
+		metric["expression"] = map[string]any{"sql": "CAST(AGG(" + left + ") AS DOUBLE) / AGG(" + right + ")"}
+	}
+	return nil
+}

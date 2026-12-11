@@ -66,10 +66,13 @@ func attachPredicateSchema(schema *jsonschema.Schema) {
 		Required:             []string{"kind", "relationship", "where"},
 		AdditionalProperties: falseSchema(),
 	}
-	schema.Defs["semantic_predicate"] = &jsonschema.Schema{OneOf: []*jsonschema.Schema{leaf, andOr("and"), andOr("or"), not, exists}}
+	constant := func(value string) *jsonschema.Schema {
+		return &jsonschema.Schema{Type: "object", Properties: map[string]*jsonschema.Schema{"kind": kind(value)}, Required: []string{"kind"}, AdditionalProperties: falseSchema()}
+	}
+	schema.Defs["semantic_predicate"] = &jsonschema.Schema{OneOf: []*jsonschema.Schema{leaf, andOr("and"), andOr("or"), not, exists, constant("true"), constant("false")}}
 	schema.Properties["filters"] = &jsonschema.Schema{
 		Ref:         "#/$defs/semantic_predicate",
-		Description: "Typed semantic predicates as one tagged filter, and, or, not, or relationship exists object. Leaf values are strings or string arrays and are interpreted using the resolved semantic datatype; dates and timestamps use ISO-8601. Operators include eq, neq, gt, gte, lt, lte, in, not_in, between, is_null, and is_not_null; between is inclusive. Root conjunctions are combined with AND. A relationship exists predicate is allowed only as the root or a direct child of the root AND and filters the source population by matching detail rows.",
+		Description: "Typed semantic predicates as one tagged filter, and, or, not, true, false, or relationship exists object. Leaf values are strings or string arrays and are interpreted using the resolved semantic datatype; dates and timestamps use ISO-8601. Operators include eq, neq, gt, gte, lt, lte, in, not_in, between, is_null, and is_not_null; between is inclusive. Root conjunctions are combined with AND. A relationship exists predicate is allowed only as the root or a direct child of the root AND and filters the source population by matching detail rows.",
 	}
 }
 
