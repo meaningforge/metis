@@ -23,7 +23,7 @@ func scopedAdmission(node semanticplan.SemanticPlanNode) *semanticplan.FanoutAdm
 // output group, including a home row in each distinct group it belongs to.
 func scopedAggregateSQLPlan(plan *semanticplan.SemanticPlan, dialect string) (*sqlplan.Plan, error) {
 	// A metric filter needs completed aggregate values even for a single home.
-	if multipleScopedHomes(plan.Nodes) || len(plan.Output.Predicates) > 0 {
+	if needsScopedAlignment(plan.Nodes) || len(plan.Output.Predicates) > 0 {
 		return scopedHomeOutputSQLPlan(plan, dialect)
 	}
 	if semanticplan.RequiresComposedPlan(plan) {

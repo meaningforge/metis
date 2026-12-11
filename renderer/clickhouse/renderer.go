@@ -78,6 +78,9 @@ func (Renderer) RenderFloatAverage(column string) string {
 // default and rejects NaN/Inf, while Metis Decimal outputs require a bounded,
 // exact value or SQL NULL.
 func (Renderer) RenderCast(expr string, castType sqlplan.CastType) (string, error) {
+	if castType == sqlplan.CastDouble {
+		return "toFloat64(" + expr + ")", nil
+	}
 	return "accurateCastOrNull(" + expr + ", '" + string(castType) + "')", nil
 }
 

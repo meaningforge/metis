@@ -19,7 +19,7 @@ func LoweringStrategyForPlan(plan *semanticplan.SemanticPlan) SemanticLoweringSt
 	if plan == nil || len(plan.Nodes) == 0 {
 		return SemanticLoweringComposed
 	}
-	if multipleScopedHomes(plan.Nodes) {
+	if needsScopedAlignment(plan.Nodes) {
 		return SemanticLoweringScopedAggregate
 	}
 	for _, node := range plan.Nodes {

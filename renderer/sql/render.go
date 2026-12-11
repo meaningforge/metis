@@ -496,7 +496,7 @@ func RenderExpression(behavior Behavior, expr sqlplan.Expr) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if e.Type != sqlplan.CastDecimal20Scale12 && e.Type != sqlplan.CastDecimal38Scale18 {
+		if e.Type != sqlplan.CastDouble && e.Type != sqlplan.CastDecimal20Scale12 && e.Type != sqlplan.CastDecimal38Scale18 {
 			return "", fmt.Errorf("unsupported cast type %q", e.Type)
 		}
 		if renderer, ok := behavior.(CastBehavior); ok {

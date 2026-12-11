@@ -247,3 +247,42 @@ func TestFloatingAverageRejectsInvalidInputs(t *testing.T) {
 		})
 	}
 }
+
+func TestScopedRatioAndFilterMigration(t *testing.T) {
+	raw := fixture(t, "../../../tests/engine/duckdb/testdata/scott_multihop.yaml")
+	for _, tc := range []struct{ before, after string }{
+		{"AGG(emp.sum_sal) AS DOUBLE", "AGG(emp.missing) AS DOUBLE"},
+		{"/ AGG(dept.dept_count)", "/ AGG(dept.missing)"},
+		{"salary_per_department, datatype: Float", "salary_per_department, datatype: Integer"},
+		{"kind: definition_filter, filters:", "kind: definition_filter, typo:"},
+		{"kind: definition_filter, filters:", "kind: definition_filter, stage: post_aggregation, filters:"},
+		{"field: employee_job, operator: eq", "field: unknown_job, operator: eq"},
+	} {
+		t.Run(tc.after, func(t *testing.T) {
+			changed := bytes.Replace(raw, []byte(tc.before), []byte(tc.after), 1)
+			if _, err := MigrateSimple(changed); err == nil {
+				t.Fatalf("accepted %s", tc.after)
+			}
+		})
+	}
+	native, err := MigrateSimple(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(native, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range rows(rows(doc, "semantic_model")[0], "metrics") {
+		if m["name"] == "clerks" {
+			delete(m, "custom_extensions")
+		}
+	}
+	edited, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MigrateSimple(edited); err == nil || !strings.Contains(err.Error(), "different definition filter") {
+		t.Fatalf("re-export of divergent AGG alias returned %v", err)
+	}
+}

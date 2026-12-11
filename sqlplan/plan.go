@@ -205,6 +205,7 @@ func (ParenthesizedExpr) sqlPlanExpr() {}
 type CastType string
 
 const (
+	CastDouble           CastType = "DOUBLE"
 	CastDecimal20Scale12 CastType = "DECIMAL(20,12)"
 	CastDecimal38Scale18 CastType = "DECIMAL(38,18)"
 )

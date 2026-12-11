@@ -6,6 +6,7 @@ datasets:
     primary_key: [deptno]
     fields:
       - {name: deptno, datatype: Integer, expression: {sql: deptno}}
+      - {name: dname, datatype: String, dimension: {}, expression: {sql: dname}}
       - {name: loc, datatype: String, dimension: {}, expression: {sql: loc}}
     metrics:
       - {name: dept_count, datatype: Integer, expression: {sql: COUNT(*)}}
@@ -16,12 +17,25 @@ datasets:
     fields:
       - {name: empno, datatype: Integer, expression: {sql: empno}}
       - {name: deptno, datatype: Integer, dimension: {}, expression: {sql: deptno}}
+      - {name: employee_job, datatype: String, expression: {sql: job}}
       - {name: comm, datatype: Decimal, expression: {sql: comm}}
       - {name: job, datatype: String, dimension: {}, expression: {sql: job}}
       - {name: ename, datatype: String, dimension: {}, expression: {sql: ename}}
       - {name: sal, datatype: Decimal, expression: {sql: sal}}
     metrics:
       - {name: emp_count, datatype: Integer, expression: {sql: COUNT(*)}}
+      - name: clerk_count
+        datatype: Integer
+        expression: {sql: COUNT(*)}
+        nonportable_extensions:
+          - vendor_name: METIS
+            data: {kind: definition_filter, filters: [{field: employee_job, operator: eq, value: CLERK}]}
+      - name: clerk_salary
+        datatype: Decimal
+        expression: {sql: SUM(sal)}
+        nonportable_extensions:
+          - vendor_name: METIS
+            data: {kind: definition_filter, filters: [{field: employee_job, operator: eq, value: CLERK}]}
       - {name: avg_sal, datatype: Float, expression: {sql: AVG(CAST(sal AS DOUBLE))}}
       - {name: avg_comm, datatype: Float, expression: {sql: AVG(CAST(comm AS DOUBLE))}}
       - {name: sum_comm, datatype: Decimal, expression: {sql: SUM(comm)}}
@@ -88,6 +102,10 @@ metrics:
   - {name: report_salary, datatype: Decimal, expression: {sql: AGG(report.sum_sal)}}
   - {name: colleagues, datatype: Integer, expression: {sql: AGG(colleague.emp_count)}}
   - {name: pet_age, datatype: Integer, expression: {sql: AGG(pet.sum_age)}}
+  - {name: clerks, datatype: Integer, expression: {sql: AGG(emp.clerk_count)}}
+  - {name: clerk_payroll, datatype: Decimal, expression: {sql: AGG(emp.clerk_salary)}}
+  - {name: clerk_payroll_per_department, datatype: Float, expression: {sql: CAST(AGG(emp.clerk_salary) AS DOUBLE) / AGG(dept.dept_count)}}
+  - {name: salary_per_department, datatype: Float, expression: {sql: CAST(AGG(emp.sum_sal) AS DOUBLE) / AGG(dept.dept_count)}}
   - {name: grades, datatype: Integer, expression: {sql: AGG(salgrade.grade_count)}}
   - {name: departments, datatype: Integer, expression: {sql: AGG(dept.dept_count)}}
   - {name: employees, datatype: Integer, expression: {sql: AGG(emp.emp_count)}}
