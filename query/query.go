@@ -57,6 +57,8 @@ type Filter struct {
 type PredicateKind string
 
 const (
+	PredicateTrue   PredicateKind = "true"
+	PredicateFalse  PredicateKind = "false"
 	PredicateAnd    PredicateKind = "and"
 	PredicateOr     PredicateKind = "or"
 	PredicateNot    PredicateKind = "not"

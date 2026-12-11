@@ -128,6 +128,12 @@ func validatePredicateNode(node Filter, depth int, budget *predicateBudget, stac
 		}
 		return nil
 	}
+	if node.Kind == PredicateTrue || node.Kind == PredicateFalse {
+		if node.Field != "" || node.Operator != "" || node.Value != nil || node.Relationship != "" || len(node.Children) != 0 {
+			return fmt.Errorf("constant predicate cannot contain a payload")
+		}
+		return nil
+	}
 	if node.Kind != PredicateAnd && node.Kind != PredicateOr && node.Kind != PredicateNot && node.Kind != PredicateExists {
 		return fmt.Errorf("unsupported predicate kind")
 	}
@@ -193,6 +199,11 @@ func (p *Predicate) UnmarshalJSON(data []byte) error {
 }
 
 func marshalPredicateNode(node Filter) ([]byte, error) {
+	if node.Kind == PredicateTrue || node.Kind == PredicateFalse {
+		return json.Marshal(struct {
+			Kind PredicateKind `json:"kind"`
+		}{node.Kind})
+	}
 	if node.Kind == "" {
 		return json.Marshal(struct {
 			Kind   string `json:"kind"`
@@ -297,6 +308,7 @@ func inspectPredicateNode(data []byte, depth int, budget *predicateBudget) error
 		if budget.values > 256 || budget.scalarBytes > 64<<10 {
 			return fmt.Errorf("predicate operand limit exceeded")
 		}
+	case PredicateTrue, PredicateFalse:
 	case PredicateAnd, PredicateOr:
 		allowed["children"] = true
 		var children []json.RawMessage
@@ -403,6 +415,8 @@ func unmarshalPredicateNode(data []byte, depth int, budget *predicateBudget) (Fi
 		if budget.values > 256 || budget.scalarBytes > 64<<10 {
 			return Filter{}, fmt.Errorf("predicate operand limit exceeded")
 		}
+	case PredicateTrue, PredicateFalse:
+		node.Kind = PredicateKind(kind)
 	case PredicateAnd, PredicateOr:
 		node.Kind = PredicateKind(kind)
 		allowed["children"] = true

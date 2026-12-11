@@ -322,6 +322,9 @@ func (state renderState) renderRelationshipExistence(behavior Behavior, predicat
 }
 
 func renderBooleanPredicate(behavior Behavior, predicate sqlplan.BooleanPredicate) (string, []QueryParameter, error) {
+	if predicate.Kind == query.PredicateTrue || predicate.Kind == query.PredicateFalse {
+		return strings.ToUpper(string(predicate.Kind)), nil, nil
+	}
 	if predicate.Leaf != nil {
 		left, err := RenderExpression(behavior, predicate.Leaf.Left)
 		if err != nil {

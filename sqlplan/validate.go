@@ -253,6 +253,12 @@ func validateBooleanPredicate(predicate BooleanPredicate, aliases map[string]boo
 		}
 		return validatePredicateCardinality(predicate.Leaf.Operator, len(predicate.Leaf.Values))
 	}
+	if predicate.Kind == query.PredicateTrue || predicate.Kind == query.PredicateFalse {
+		if len(predicate.Children) != 0 {
+			return fmt.Errorf("constant predicate cannot contain children")
+		}
+		return nil
+	}
 	if predicate.Kind == query.PredicateNot {
 		if len(predicate.Children) != 1 {
 			return fmt.Errorf("not requires one child")
