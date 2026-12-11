@@ -252,7 +252,7 @@ func (s *DiscoveryService) getModel(ctx context.Context, project, name string) (
 	}
 	projected.CustomExtensions = nil
 	for _, ext := range idx.Model.CustomExtensions {
-		rel, err := ossie.RangeRelationship(ext)
+		rel, err := ossie.ModelRelationship(ext)
 		if err != nil {
 			return nil, err
 		}
@@ -465,7 +465,7 @@ func (s *DiscoveryService) visibleRelationship(ctx context.Context, project stri
 		if ds == nil || !s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetDataset, datasetAssetRef(model, ds.Name), ds.CustomExtensions) {
 			return false
 		}
-		if rel.Between {
+		if rel.Between || rel.ManyToMany {
 			for _, column := range endpoint.columns {
 				h := idx.Fields[ds.Name+"."+column]
 				if h == nil || (h.Field.Dimension != nil && !s.canAccessAsset(ctx, project, ProjectActionDiscover, AssetDimension, dimensionAssetRef(model, ds.Name, column), h.Field.CustomExtensions)) {

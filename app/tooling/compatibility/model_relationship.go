@@ -6,9 +6,9 @@ import (
 	"github.com/meaningforge/metis/ossie"
 )
 
-// Convert only the recognized range declaration. Other vendor state stays in
+// Convert only recognized model relationship declarations. Other vendor state stays in
 // the source document for the ordinary migration checks to review.
-func takeRangeExtensions(model map[string]any, forward bool) ([]any, error) {
+func takeRelationshipExtensions(model map[string]any, forward bool) ([]any, error) {
 	key := "nonportable_extensions"
 	if forward {
 		key = "custom_extensions"
@@ -25,7 +25,7 @@ func takeRangeExtensions(model map[string]any, forward bool) ([]any, error) {
 				return nil, err
 			}
 		}
-		rel, err := ossie.RangeRelationship(ossie.CustomExtension{VendorName: ossie.Vendor(ext["vendor_name"].(string)), Data: string(data)})
+		rel, err := ossie.ModelRelationship(ossie.CustomExtension{VendorName: ossie.Vendor(ext["vendor_name"].(string)), Data: string(data)})
 		if err != nil {
 			return nil, err
 		}

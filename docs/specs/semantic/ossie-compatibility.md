@@ -118,7 +118,7 @@ runtime consumes after migration.
 
 With `OSSIE_GIT_DIR` pointing to an Apache Ossie Git object database containing
 the pinned 0.3 revision, run
-`CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run 'TestOssieMultihopReference|TestSalaryRangeScopedAggregates|TestScopedAggregateAcrossTwoFanouts' -count=1`.
+`CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run 'TestOssieMultihopReference|TestSalaryRangeScopedAggregates|TestScopedAggregateAcrossTwoFanouts|TestScopedAggregateEmployeeRoles' -count=1`.
 The upstream comparison executes the Métis query and the pinned reference SQL
 on the same SCOTT data, checking every row and its multiplicity.
 [A06](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/a06_nulls_follow_aggregate.ost)
@@ -152,6 +152,37 @@ once per employee in each matching group, and once per employee in a total
 filtered to multiple grades. Department and grade metrics use their own primary
 keys. The 0.2 and 0.3 migration preserves this Métis extension.
 See the upstream [three-way join](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b07_three_way_join_fan_out.ost) and [chasm trap](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b08_many_to_many_chasm_trap.ost) cases.
+
+### Self joins and many-to-many aggregates
+
+Give each role a dataset name and bind both datasets to the same physical
+table. In the [SCOTT fixture](../../../tests/engine/duckdb/testdata/scott_multihop.yaml),
+`report` and `emp` both read `scott.emp` and declare `empno` as their primary
+key. An ordinary relationship joins `report.mgr` to `emp.empno`. A semantic
+query can then group by `report.job` and request both roles' measures.
+To select the matched rows of an inner join, apply `is_not_null` filters on
+both `report.empno` and `emp.empno`. These filters also apply when querying
+totals without dimensions. In [B05](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b05_manager_counted_once.ost),
+four salespeople have the same manager and contribute one manager salary of 2,850.
+In [B09](https://github.com/apache/ossie/blob/9628b7203ea944134e6ae3b62dacecc60ed6bb42/compliance/query/b09_inner_join_matched_rows.ost),
+13 reports with a matching manager contribute 24,025 in salary, and their six
+managers contribute 19,275.
+
+When the equality columns can repeat on both sides, declare a model-level
+Métis extension. The two lists pair by position and refer to source columns
+of the same name as their declared fields.
+
+```yaml
+nonportable_extensions:
+  - vendor_name: METIS
+    data: {kind: many_to_many_relationship, name: department_colleagues, from: emp, from_columns: [deptno], to: colleague, to_columns: [deptno]}
+```
+
+The planner treats both directions as potentially multiplying rows. Each
+scoped aggregate counts a home primary key once per output group. B08 uses
+this edge for employees and colleagues in the same department. B08a uses the
+same declaration on `report.mgr = pet.empno` to aggregate both wages and pet
+ages by species. Migration preserves the declaration between 0.2 and 0.3.
 
 ## Reproducing the dbt revenue case
 

@@ -7,19 +7,42 @@ import (
 )
 
 const RangeRelationshipKind = "range_relationship"
+const ManyToManyRelationshipKind = "many_to_many_relationship"
 
-// RangeRelationship decodes a model-level METIS extension into a graph edge.
-// Core relationships remain equality joins for every reader of the document.
-func RangeRelationship(ext CustomExtension) (*Relationship, error) {
+func modelRelationshipKind(ext CustomExtension) string {
 	if ext.VendorName != MetisExtensionVendor {
-		return nil, nil
+		return ""
 	}
 	var tag struct {
 		Kind string `json:"kind"`
 	}
-	if err := json.Unmarshal([]byte(ext.Data), &tag); err != nil || tag.Kind != RangeRelationshipKind {
+	if json.Unmarshal([]byte(ext.Data), &tag) != nil {
+		return ""
+	}
+	return tag.Kind
+}
+
+// ModelRelationship decodes a model-level vendor edge without assigning it a
+// cardinality from the portable Ossie relationship vocabulary.
+func ModelRelationship(ext CustomExtension) (*Relationship, error) {
+	switch modelRelationshipKind(ext) {
+	case RangeRelationshipKind:
+		return decodeRangeRelationship(ext)
+	case ManyToManyRelationshipKind:
+		return decodeManyToManyRelationship(ext)
+	default:
 		return nil, nil
 	}
+}
+
+func RangeRelationship(ext CustomExtension) (*Relationship, error) {
+	if modelRelationshipKind(ext) != RangeRelationshipKind {
+		return nil, nil
+	}
+	return decodeRangeRelationship(ext)
+}
+
+func decodeRangeRelationship(ext CustomExtension) (*Relationship, error) {
 	var spec struct {
 		Kind  string `json:"kind"`
 		Name  string `json:"name"`
@@ -48,7 +71,7 @@ func EffectiveRelationships(m *SemanticModel) ([]*Relationship, error) {
 		rels = append(rels, &m.Relationships[i])
 	}
 	for _, ext := range m.CustomExtensions {
-		rel, err := RangeRelationship(ext)
+		rel, err := ModelRelationship(ext)
 		if err != nil {
 			return nil, err
 		}

@@ -183,7 +183,7 @@ func TestScopedOneToManyRoundTrip(t *testing.T) {
 	}
 }
 
-func TestRangeRelationshipMigration(t *testing.T) {
+func TestModelRelationshipMigration(t *testing.T) {
 	raw := fixture(t, "../../../tests/engine/duckdb/testdata/scott_multihop.yaml")
 	native, err := MigrateSimple(raw)
 	if err != nil {
@@ -201,7 +201,7 @@ func TestRangeRelationshipMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("range model changed on round trip: %s", out)
+		t.Fatalf("relationship declarations changed on round trip: %s", out)
 	}
 
 	for _, tc := range []struct{ old, replacement string }{
@@ -213,6 +213,13 @@ func TestRangeRelationshipMigration(t *testing.T) {
 		{"to: salgrade, lower", "to: missing, lower"},
 		{"lower: losal, ", ""},
 		{"expression: {sql: hisal}", "expression: {sql: another_bound}"},
+		{"to: colleague, to_columns", "to: colleague, typo"},
+		{"to: colleague, to_columns: [deptno]", "to: colleague, to_columns: [deptno, empno]"},
+		{"from_columns: [deptno], to: colleague, to_columns: [deptno]", "from_columns: [deptno, deptno], to: colleague, to_columns: [deptno, empno]"},
+		{"to: colleague, to_columns: [deptno]", "to: colleague, to_columns: [missing]"},
+		{"to: colleague,", "to: emp,"},
+		{"name: department_colleagues", "name: report_to_manager"},
+		{"name: mgr, datatype: Integer, expression: {sql: mgr}", "name: mgr, datatype: Integer, expression: {sql: manager_id}"},
 	} {
 		t.Run(tc.replacement, func(t *testing.T) {
 			input := bytes.Replace(raw, []byte(tc.old), []byte(tc.replacement), 1)

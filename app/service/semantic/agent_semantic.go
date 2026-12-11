@@ -1702,6 +1702,8 @@ func focusedAgentRelationships(model *manifest.ModelIndex, datasets map[string]s
 		summary.Governance = governance
 		if relationship.Between {
 			summary.SemanticEvidence = []AgentRelationshipSemanticEvidence{{Effect: "inclusive_range"}}
+		} else if relationship.ManyToMany {
+			summary.SemanticEvidence = []AgentRelationshipSemanticEvidence{{Effect: "many_to_many", Cardinality: "many_to_many"}}
 		}
 		temporal, ok, err := ossie.TemporalRelationship(relationship)
 		if err != nil {

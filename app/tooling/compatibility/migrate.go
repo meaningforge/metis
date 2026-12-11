@@ -79,7 +79,7 @@ func MigrateSimple(raw []byte) ([]byte, error) {
 	} else {
 		delete(obj, "version")
 	}
-	rangeExtensions, err := takeRangeExtensions(obj, forward)
+	relationshipExtensions, err := takeRelationshipExtensions(obj, forward)
 	if err != nil {
 		return nil, err
 	}
@@ -106,11 +106,11 @@ func MigrateSimple(raw []byte) ([]byte, error) {
 	}
 	var extensions []any
 	if forward {
-		if len(rangeExtensions) > 0 {
-			obj["nonportable_extensions"] = rangeExtensions
+		if len(relationshipExtensions) > 0 {
+			obj["nonportable_extensions"] = relationshipExtensions
 		}
 	} else {
-		extensions = rangeExtensions
+		extensions = relationshipExtensions
 	}
 	for _, scope := range scopes {
 		if forward {
