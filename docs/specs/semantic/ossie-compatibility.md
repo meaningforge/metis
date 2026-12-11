@@ -114,6 +114,53 @@ Agent `get_model` identifies its runtime binding using `runtime_ossie_version`
 and `runtime_ossie_schema`. These fields describe the model representation the
 runtime consumes after migration.
 
+## Running the Ossie relational A queries in DuckDB
+
+`metis model export-duckdb --model FILE` prints SQL for a standalone 0.3
+model in the migration subset above. Run the SQL in a scratch DuckDB database
+that contains the model's physical tables. It creates a new schema named
+after the model, one view per dataset, and an `agg` macro in that schema.
+Single-component source names resolve in `main`. The script selects the model
+schema on the current connection. On a later connection, select the same
+search path before running queries that use unqualified `AGG`.
+
+For example, from a checkout of the pinned Apache Ossie revision:
+
+```sh
+q=compliance/query
+out=$(mktemp -d)
+metis model export-duckdb --model "$q/scott/scott_model.ossie.yaml" > "$out/model.sql"
+duckdb "$out/scott.duckdb" < "$q/scott/scott.sql"
+duckdb "$out/scott.duckdb" < "$out/model.sql"
+duckdb "$out/scott.duckdb" -c "SET search_path='scott_model,main';
+  WITH staff AS (SELECT deptno, sum_sal AS payroll FROM scott_model.emp)
+  SELECT deptno, AGG(payroll) FROM staff GROUP BY deptno ORDER BY deptno"
+```
+
+The views expose the declared fields and dataset measures. A measure carries
+its complete primary key, its aggregate operation and its input value through
+a CTE or subquery. At the requested group, `AGG` removes repeated contributions
+from the same source row and applies the typed aggregate. Distinct employees
+earning the same salary both contribute. COUNT of an empty input returns zero,
+and SUM and AVG return NULL. Dataset measures require a declared primary key.
+The exporter supports SUM, COUNT and floating-point AVG from the scope adapter.
+It rejects local measures with additional extension semantics. Model-level
+metric aliases remain available through structured semantic queries.
+
+This DuckDB binding is intended for local relational SQL and conformance work.
+It materializes the distinct contributions for each group. The service and its
+project authorization and execution policies continue to use the structured
+query compiler.
+
+With `OSSIE_GIT_DIR` pointing to the pinned Git objects, run
+`CGO_ENABLED=1 go test -tags duckdb ./tests/engine/duckdb -run 'TestOssieRelationalA|TestRelationalRegrouping' -count=1`.
+The comparison executes the 15 original A queries and their pinned SQL
+expansions on the same SCOTT data. In A10 and A13, passing measures through
+one or three CTEs gives the same filtered payroll. In A12 the average of
+department payroll totals is 9,675. The overall employee average is
+29,025 / 14. A14 restricts each employee's comparison to their own
+department's average.
+
 ## Comparing multi-hop results with Apache Ossie
 
 With `OSSIE_GIT_DIR` pointing to an Apache Ossie Git object database containing

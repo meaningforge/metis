@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -22,19 +21,7 @@ import (
 // Compare the two result bags on the same database, including NULLs and
 // multiplicity. Read the reference SQL and data from the pinned upstream blobs.
 func TestOssieMultihopReference(t *testing.T) {
-	gitDir := os.Getenv("OSSIE_GIT_DIR")
-	if gitDir == "" {
-		t.Skip("set OSSIE_GIT_DIR to an Apache Ossie Git object database")
-	}
-	const ref = "9628b7203ea944134e6ae3b62dacecc60ed6bb42"
-	readUpstream := func(t *testing.T, path string) string {
-		t.Helper()
-		b, err := exec.Command("git", "--git-dir", gitDir, "cat-file", "blob", ref+":compliance/query/"+path).Output()
-		if err != nil {
-			t.Fatalf("read pinned Ossie %s: %v", path, err)
-		}
-		return string(b)
-	}
+	gitDir := ossieGitDir(t)
 	path := filepath.Join(t.TempDir(), "upstream.duckdb")
 	conn, err := native.NewConnector(path, nil)
 	if err != nil {
@@ -42,7 +29,7 @@ func TestOssieMultihopReference(t *testing.T) {
 	}
 	db := sql.OpenDB(conn)
 	defer db.Close()
-	if _, err := db.Exec(readUpstream(t, "scott/scott.sql")); err != nil {
+	if _, err := db.Exec(pinnedQueryBlob(t, gitDir, "scott/scott.sql")); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile("testdata/scott_multihop.yaml")
@@ -66,7 +53,16 @@ func TestOssieMultihopReference(t *testing.T) {
 		filters    query.Predicate
 		groups     int
 	}{
+		{"A1", "a01_grand_total.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "", nil, 1},
+		{"A2", "a02_measure_per_group.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "emp.deptno", nil, 3},
+		{"A3", "a03_where_before_measure.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "emp.deptno", query.Predicate{query.Leaf("emp.job", query.FilterNEQ, "CLERK")}, 3},
+		{"A4", "a04_having_on_unselected_measure.ost", []query.MetricRef{{Name: "salary"}}, "emp.job", query.Predicate{query.Leaf("employees", query.FilterGT, "2")}, 3},
 		{"A6", "a06_nulls_follow_aggregate.ost", []query.MetricRef{{Name: "employees"}, {Name: "commissioned"}, {Name: "commission"}, {Name: "average_commission"}}, "emp.deptno", nil, 3},
+		{"A9", "a09_rollup_not_average_of_averages.ost", []query.MetricRef{{Name: "employees"}, {Name: "average_salary"}}, "emp.deptno", nil, 4},
+		{"A10", "a10_cte_passes_measures_through.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "emp.deptno", query.Predicate{query.Leaf("emp.job", query.FilterIN, []string{"CLERK", "SALESMAN"})}, 3},
+		{"A11", "a11_agg_in_where_subquery.ost", []query.MetricRef{{Name: "employees"}}, "emp.deptno", nil, 3},
+		{"A12", "a12_aggregate_over_agg_values.ost", []query.MetricRef{{Name: "salary"}}, "emp.deptno", nil, 2},
+		{"A14", "a14_agg_in_correlated_subquery.ost", []query.MetricRef{{Name: "employees"}}, "emp.deptno", nil, 3},
 		{"A7", "a07_empty_input_set.ost", []query.MetricRef{{Name: "employees"}, {Name: "salary"}, {Name: "average_salary"}}, "", query.Predicate{query.Leaf("emp.deptno", query.FilterEQ, "40")}, 1},
 		{"B1", "b01_many_to_one_no_fan_out.ost", []query.MetricRef{{Name: "salary"}, {Name: "employees"}}, "dept.dname", nil, 3},
 		{"B3", "b03_top_n_join_as_filter.ost", []query.MetricRef{{Name: "salary"}}, "emp.job", nil, 4},
@@ -99,7 +95,7 @@ func TestOssieMultihopReference(t *testing.T) {
 		{"B20", "b20_having_on_one_side_measure.ost", []query.MetricRef{{Name: "departments"}}, "emp.job", query.Predicate{query.Leaf("departments", query.FilterGT, "1")}, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			script := readUpstream(t, tc.file)
+			script := pinnedQueryBlob(t, gitDir, tc.file)
 			_, section, ok := strings.Cut(script, "# "+tc.name+".")
 			if !ok {
 				t.Fatalf("missing upstream case %s", tc.name)
@@ -116,6 +112,9 @@ func TestOssieMultihopReference(t *testing.T) {
 			if tc.group != "" {
 				request.Dimensions = []query.DimensionRef{{Name: tc.group}}
 			}
+			if tc.name == "A11" || tc.name == "A14" {
+				request.Dimensions = append(request.Dimensions, query.DimensionRef{Name: "emp.sal"})
+			}
 			if tc.name == "B3" {
 				// Compute the ranking on the same fixture. Never assume which departments win.
 				n := 2
@@ -129,7 +128,11 @@ func TestOssieMultihopReference(t *testing.T) {
 				request.Filters = rankedDepartmentFilter(t, tx, compiled.SqlRenderResult)
 			}
 			switch tc.name {
-			case "B1", "B3", "B6", "B17", "B19":
+			case "A4":
+				n := 3
+				request.Limit = &n
+				request.OrderBy = []query.OrderBy{{Field: "salary", Direction: query.SortDesc}}
+			case "A2", "A3", "B1", "B3", "B6", "B17", "B19":
 				request.OrderBy = []query.OrderBy{{Field: tc.group, Direction: query.SortAsc}}
 			}
 			result, err := rt.Compile.Compile(context.Background(), service.CompileRequest{Query: request, Dialect: "DUCKDB"})
@@ -137,6 +140,10 @@ func TestOssieMultihopReference(t *testing.T) {
 				t.Fatal(err)
 			}
 			rendered := result.SqlRenderResult
+			switch tc.name {
+			case "A9", "A11", "A12", "A14":
+				rendered = composeScopedQueries(t, rt.Compile, tc.name, request, rendered)
+			}
 			if tc.name == "B7" && !strings.Contains(rendered.SQL, `"emp"."sal" BETWEEN "salgrade"."losal" AND "salgrade"."hisal"`) {
 				t.Fatalf("missing direct salary range join in B07 SQL:\n%s", rendered.SQL)
 			}

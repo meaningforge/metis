@@ -288,3 +288,15 @@ func TestScopedRatioAndFilterMigration(t *testing.T) {
 		t.Fatalf("re-export of divergent AGG alias returned %v", err)
 	}
 }
+
+func TestDuckDBRelationsRequiresRepresentableHomeMeasures(t *testing.T) {
+	for _, tc := range []struct{ path, reason string }{
+		{"testdata/scoped.json", "requires a primary key"},
+		{"../../../tests/engine/duckdb/testdata/scott_multihop.yaml", "additional semantics"},
+	} {
+		sql, err := DuckDBRelations(fixture(t, tc.path))
+		if sql != "" || err == nil || !strings.Contains(err.Error(), tc.reason) {
+			t.Fatalf("%s: expected no DDL and %q, got %q, %v", tc.path, tc.reason, sql, err)
+		}
+	}
+}

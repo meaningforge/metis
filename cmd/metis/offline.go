@@ -35,6 +35,8 @@ func runOffline(args []string) int {
 	switch args[0] {
 	case "model":
 		switch args[1] {
+		case "export-duckdb":
+			return exportDuckDBModel(args[2:])
 		case "migrate":
 			return migrateModel(args[2:])
 		case "compatibility":
@@ -313,6 +315,7 @@ func renderOutput(result *Result) (string, error) {
 
 func offlineUsage() {
 	fmt.Fprintln(os.Stderr, "offline commands:")
+	fmt.Fprintln(os.Stderr, "  metis model export-duckdb --model <ossie.yaml>")
 	fmt.Fprintln(os.Stderr, "  metis model migrate --model <ossie.yaml> --to <version>")
 	fmt.Fprintln(os.Stderr, "  metis model compatibility --model <ossie.yaml> [--dbt-receipt <capture.json> --dbt-case <name>] [--request-json <query.json> [--dialect <dialect>]]")
 	fmt.Fprintln(os.Stderr, "  metis query compile --model <ossie.yaml> --dialect <dialect> [query flags]")
