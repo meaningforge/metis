@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -142,4 +143,53 @@ func TestCoreSemanticActivationAndRollbackChangesLiveDuckDBQuery(t *testing.T) {
 	if restored := runtime.Current("analytics"); restored.ID != current.ID+1 || restored.ContentDigest() != initial.Bundle.ContentDigest {
 		t.Fatal("rollback did not activate the original semantic source as a new generation")
 	}
+	// Exercise the new private HTTP contract against the same live query handler.
+	activationVerifier, err := auth.NewStaticAPIKeyVerifier("test-activation-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	private, err := hosting.NewModelActivationHandler(runtime, "analytics", activationVerifier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle := func(h http.Handler, method, project, token, expected, yaml string, want int) string {
+		t.Helper()
+		data, _ := json.Marshal(map[string]any{"files": []map[string]string{{"path": "workflow.ossie.yaml", "content": yaml}}})
+		req := httptest.NewRequest(method, "/v1/model?project="+project, bytes.NewReader(data))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		if expected != "" {
+			req.Header.Set("If-Match", expected)
+		}
+		out := httptest.NewRecorder()
+		h.ServeHTTP(out, req)
+		if out.Code != want {
+			t.Fatalf("%s %s: got %d %s, want %d", method, project, out.Code, out.Body, want)
+		}
+		return out.Header().Get("ETag")
+	}
+	token := "test-activation-token"
+	handle(handler, "GET", "analytics", "test-query-token", "", "", 404)
+	handle(private, "GET", "analytics", "test-query-token", "", "", 401)
+	handle(private, "GET", "sibling", token, "", "", 404)
+	before := handle(private, "GET", "analytics", token, "", "", 200)
+	after := handle(private, "PUT", "analytics", token, before, updated, 200)
+	assertResult("analytics", "7.25")
+	handle(private, "PUT", "analytics", token, before, baseline, 412)
+	handle(private, "PUT", "analytics", token, after, "semantic_model: [", 422)
+	if got := handle(private, "GET", "analytics", token, "", "", 200); got != after {
+		t.Fatal("rejected private activation changed generation")
+	}
+	restarted, err := hosting.NewModelActivationHandler(runtime, "analytics", activationVerifier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle(restarted, "PUT", "analytics", token, after, baseline, 412)
+	assertResult("analytics", "7.25")
+	if got := handle(private, "PUT", "analytics", token, after, baseline, 200); got == after || got == before {
+		t.Fatal("private rollback must return a newer generation")
+	}
+	assertResult("analytics", "12.5")
+	assertResult("sibling", "12.5")
+
 }
