@@ -2,6 +2,7 @@ package source
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -167,12 +168,19 @@ func ValidateProject(projectID, configPath string) ValidationResult {
 		result.Diagnostics = append(result.Diagnostics, candidate.Quality.Diagnostics...)
 		return result
 	}
-	code, location := DiagnosticManifestInvalid, ""
-	if candidateErr, ok := err.(*LoadError); ok {
-		code, location = candidateErr.Code, candidateErr.Location
+	code := DiagnosticManifestInvalid
+	var location *DiagnosticLocation
+	var candidateErr *LoadError
+	if errors.As(err, &candidateErr) {
+		code = candidateErr.Code
+		location = diagnosticLocation(candidateErr.Location)
+		var decodeErr *ossie.DecodeError
+		if location != nil && code == DiagnosticDocumentInvalid && errors.As(candidateErr.Err, &decodeErr) {
+			location.Line = decodeErr.Line
+		}
 	}
 	result.Diagnostics = append(result.Diagnostics, Diagnostic{
-		Code: code, Severity: SeverityError, Location: diagnosticLocation(location), Message: err.Error(), CallerAction: serrors.CallerActionChangeModel,
+		Code: code, Severity: SeverityError, Location: location, Message: err.Error(), CallerAction: serrors.CallerActionChangeModel,
 	})
 	return result
 }
