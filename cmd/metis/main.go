@@ -221,6 +221,17 @@ func serve(args []string) {
 		os.Exit(1)
 	}
 
+	activation, err := startModelActivationServer(runtime)
+	if err != nil {
+		slog.Error("private model activation startup failed", "error", err)
+		os.Exit(1)
+	}
+	closeActivation := func() {
+		if activation != nil {
+			_ = activation.Close()
+		}
+	}
+	defer closeActivation()
 	projectIDs := runtime.ProjectIDs()
 	modelCount := 0
 	for _, projectID := range projectIDs {
@@ -255,6 +266,7 @@ func serve(args []string) {
 	case err := <-serverErr:
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("http server failed", "error", err)
+			closeActivation()
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), *shutdownTimeout)
 			if runtime.Execution != nil {
 				if shutdownErr := runtime.Execution.Close(shutdownCtx); shutdownErr != nil {
@@ -265,6 +277,7 @@ func serve(args []string) {
 			cancel()
 			os.Exit(1)
 		}
+		closeActivation()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), *shutdownTimeout)
 		if runtime.Execution != nil {
 			if shutdownErr := runtime.Execution.Close(shutdownCtx); shutdownErr != nil {
@@ -278,6 +291,7 @@ func serve(args []string) {
 		return
 	}
 
+	closeActivation()
 	ctx, cancel := context.WithTimeout(context.Background(), *shutdownTimeout)
 	defer cancel()
 	if err := server.Shutdown(ctx); err != nil {

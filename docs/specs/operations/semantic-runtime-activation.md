@@ -3,8 +3,8 @@
 Metis provides process-local semantic replacement through
 [`Manager.Replace`](../../../app/service/runtime/manager.go). It accepts a
 validated, single-Project manifest, its content digest, and an expected generation.
-It is an embedding API. There is no runtime administration HTTP endpoint or
-persistent generation history in this repository.
+It is an embedding API. There is no public runtime administration HTTP endpoint
+or persistent generation history. An optional private Unix socket is described below.
 
 ## Project generations
 
@@ -48,3 +48,27 @@ generation; reload-aware integrations use `Generations`.
 replacement preconditions, generation isolation, failed builds, and request
 pinning, including contexts crossing Manager instances. Source loading is
 described in [semantic source authoring](../semantic/asset-authoring-lifecycle.md).
+
+## Optional private activation transport
+
+`metis serve` can bind a separate same-host Unix socket. Configure
+`METIS_ACTIVATION_SOCKET` (absolute path in a directory without other-user
+access), `METIS_ACTIVATION_PROJECT` and `METIS_ACTIVATION_TOKEN` (dedicated, at
+least 32 characters, never the public query key). All three can be omitted
+to keep activation disabled. A shared group may connect to the socket; share
+the token only with the one trusted service for this Project.
+
+- `GET /v1/model?project=<bound-project>` returns the active source digest and
+  generation with a strong ETag. Both operations require the activation token.
+- `PUT` to the same path takes `If-Match` and an exact
+  `{"files":[{"path":"model.ossie.yaml","content":"..."}]}` payload.
+  The host keeps the Project's existing policy/configuration and datasource;
+  the caller can only provide Ossie files. Core assembles and validates the
+  files before replacing the active generation. A failed validation or stale
+  expected generation leaves the active model untouched. Rollback submits the
+  relevant earlier files using the latest observed ETag.
+- Old ETags are invalid after restart. Core starts from the configured bootstrap
+  model after restart; this socket is not a durable release store and does
+  not provide a cluster-wide atomic switch.
+
+Do not put this handler on Core's public HTTP or MCP listener.
