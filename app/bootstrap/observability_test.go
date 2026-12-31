@@ -28,7 +28,7 @@ func TestCompileObservabilityRecordsOneOperationWithoutChangingOutput(t *testing
 
 	memory := observability.NewMemorySink(10)
 	exporter := tracetest.NewInMemoryExporter()
-	provider := trace.NewTracerProvider(trace.WithSyncer(exporter))
+	provider := trace.NewTracerProvider(trace.WithSyncer(exporter), trace.WithSampler(trace.ParentBased(trace.AlwaysSample())))
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	runtime.Compile.WithObservability(observability.NewRecorder(memory), observability.NewTracing(provider))
 	if _, err := runtime.Compile.Validate(context.Background(), req); err != nil {
@@ -102,7 +102,7 @@ func TestCompileObservabilityClassifiesStableErrorsWithoutRawLabels(t *testing.T
 	runtime := observedRuntime(t)
 	memory := observability.NewMemorySink(10)
 	exporter := tracetest.NewInMemoryExporter()
-	provider := trace.NewTracerProvider(trace.WithSyncer(exporter))
+	provider := trace.NewTracerProvider(trace.WithSyncer(exporter), trace.WithSampler(trace.ParentBased(trace.AlwaysSample())))
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	runtime.Compile.WithObservability(observability.NewRecorder(memory), observability.NewTracing(provider))
 

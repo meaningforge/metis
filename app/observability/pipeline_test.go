@@ -14,7 +14,7 @@ import (
 func TestPipelineIsInactiveOutsidePhysicalCompile(t *testing.T) {
 	memory := observability.NewMemorySink(10)
 	exporter := tracetest.NewInMemoryExporter()
-	provider := trace.NewTracerProvider(trace.WithSyncer(exporter))
+	provider := trace.NewTracerProvider(trace.WithSyncer(exporter), trace.WithSampler(trace.ParentBased(trace.AlwaysSample())))
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	pipeline := observability.NewPipeline(observability.NewRecorder(memory), observability.NewTracing(provider))
 
@@ -31,7 +31,7 @@ func TestPipelineIsInactiveOutsidePhysicalCompile(t *testing.T) {
 func TestPipelineRecordsClosedPhasesOptimizerOutcomesAndErrors(t *testing.T) {
 	memory := observability.NewMemorySink(10)
 	exporter := tracetest.NewInMemoryExporter()
-	provider := trace.NewTracerProvider(trace.WithSyncer(exporter))
+	provider := trace.NewTracerProvider(trace.WithSyncer(exporter), trace.WithSampler(trace.ParentBased(trace.AlwaysSample())))
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	tracing := observability.NewTracing(provider)
 	pipeline := observability.NewPipeline(observability.NewRecorder(memory), tracing)
