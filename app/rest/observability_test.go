@@ -50,7 +50,7 @@ func TestRESTObservationUsesRouteTemplateAndPropagatesExceptionTrace(t *testing.
 	gin.SetMode(gin.TestMode)
 	memory := observability.NewMemorySink(10)
 	exporter := tracetest.NewInMemoryExporter()
-	provider := trace.NewTracerProvider(trace.WithSyncer(exporter))
+	provider := trace.NewTracerProvider(trace.WithSyncer(exporter), trace.WithSampler(trace.ParentBased(trace.AlwaysSample())))
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	tracing := observability.NewTracing(provider)
 
@@ -90,7 +90,7 @@ func TestRESTObservationRecordsPanicsAsInternal5xxAndNaturallyPropagatesToRecove
 	gin.SetMode(gin.TestMode)
 	memory := observability.NewMemorySink(10)
 	exporter := tracetest.NewInMemoryExporter()
-	provider := trace.NewTracerProvider(trace.WithSyncer(exporter))
+	provider := trace.NewTracerProvider(trace.WithSyncer(exporter), trace.WithSampler(trace.ParentBased(trace.AlwaysSample())))
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	tracing := observability.NewTracing(provider)
 

@@ -112,7 +112,7 @@ func TestObservedMCPVocabularyMatchesToolRegistry(t *testing.T) {
 func TestObserveToolRecordsRegisteredMethodAndCompileChild(t *testing.T) {
 	memory := observability.NewMemorySink(10)
 	exporter := tracetest.NewInMemoryExporter()
-	provider := trace.NewTracerProvider(trace.WithSyncer(exporter))
+	provider := trace.NewTracerProvider(trace.WithSyncer(exporter), trace.WithSampler(trace.ParentBased(trace.AlwaysSample())))
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	tracing := observability.NewTracing(provider)
 	handler := observeTool(observability.MCPMethodCompile, observability.NewRecorder(memory), tracing,
@@ -158,7 +158,7 @@ func TestObserveToolRecordsRegisteredMethodAndCompileChild(t *testing.T) {
 func TestObserveToolRecordsPanicAndPreservesRecoverySemantics(t *testing.T) {
 	memory := observability.NewMemorySink(10)
 	exporter := tracetest.NewInMemoryExporter()
-	provider := trace.NewTracerProvider(trace.WithSyncer(exporter))
+	provider := trace.NewTracerProvider(trace.WithSyncer(exporter), trace.WithSampler(trace.ParentBased(trace.AlwaysSample())))
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	tracing := observability.NewTracing(provider)
 	handler := observeTool(observability.MCPMethodCompile, observability.NewRecorder(memory), tracing,

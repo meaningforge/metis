@@ -17,7 +17,7 @@ import (
 
 func TestTracingRecordsExceptionStatusMessageAndStackTrace(t *testing.T) {
 	exporter := tracetest.NewInMemoryExporter()
-	provider := trace.NewTracerProvider(trace.WithSyncer(exporter))
+	provider := trace.NewTracerProvider(trace.WithSyncer(exporter), trace.WithSampler(trace.ParentBased(trace.AlwaysSample())))
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	tracing := observability.NewTracing(provider)
 
@@ -56,7 +56,7 @@ func TestTracingRecordsExceptionStatusMessageAndStackTrace(t *testing.T) {
 
 func TestTracingPreservesMetisOperationHierarchy(t *testing.T) {
 	exporter := tracetest.NewInMemoryExporter()
-	provider := trace.NewTracerProvider(trace.WithSyncer(exporter))
+	provider := trace.NewTracerProvider(trace.WithSyncer(exporter), trace.WithSampler(trace.ParentBased(trace.AlwaysSample())))
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	tracing := observability.NewTracing(provider)
 
@@ -85,7 +85,7 @@ func TestTracingPreservesMetisOperationHierarchy(t *testing.T) {
 
 func TestTracingPropagatesW3CParentIntoCompileSpan(t *testing.T) {
 	exporter := tracetest.NewInMemoryExporter()
-	provider := trace.NewTracerProvider(trace.WithSyncer(exporter))
+	provider := trace.NewTracerProvider(trace.WithSyncer(exporter), trace.WithSampler(trace.ParentBased(trace.AlwaysSample())))
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	tracing := observability.NewTracing(provider)
 	carrier := propagation.MapCarrier{
@@ -110,7 +110,7 @@ func TestTracingPropagatesW3CParentIntoCompileSpan(t *testing.T) {
 
 func TestTracingRejectsArbitraryFunctionSpanNames(t *testing.T) {
 	exporter := tracetest.NewInMemoryExporter()
-	provider := trace.NewTracerProvider(trace.WithSyncer(exporter))
+	provider := trace.NewTracerProvider(trace.WithSyncer(exporter), trace.WithSampler(trace.ParentBased(trace.AlwaysSample())))
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	tracing := observability.NewTracing(provider)
 	_, span := tracing.Start(context.Background(), observability.Operation("resolver.selectMetricExpression"))
